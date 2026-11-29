@@ -1,0 +1,34 @@
+services:
+  backend:
+    build:
+      context: ./backend
+    ports:
+      - "5000:5000"
+    environment:
+      KADAIKURAL_DATABASE: /app/instance/kadaikural.sqlite
+    volumes:
+      - kadaikural_data:/app/instance
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/api/health', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "3000:3000"
+    environment:
+      API_PROXY_TARGET: http://backend:5000
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  kadaikural_data:

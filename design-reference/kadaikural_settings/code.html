@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<meta content="web_dashboard" name="shell-type"/>
+<title>Credit Ledger | KadaiKural CRM</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<style>
+  @layer base {
+    html, body { margin: 0; padding: 0; }
+    body { overscroll-behavior: none; }
+    main > :first-child { margin-top: 0 !important; }
+    main > :last-child { margin-bottom: 0 !important; }
+  }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+</style>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+  tailwind.config = {
+    darkMode: "class",
+    theme: {
+      extend: {
+        "colors": {
+          "on-secondary-fixed": "#002109",
+          "on-tertiary-fixed": "#2a1700",
+          "secondary-fixed": "#6bff8f",
+          "error-container": "#ffdad6",
+          "on-tertiary": "#ffffff",
+          "on-primary-fixed": "#002113",
+          "on-error-container": "#93000a",
+          "surface-container-high": "#dee8ff",
+          "tertiary-fixed": "#ffddb8",
+          "secondary-container": "#6bff8f",
+          "inverse-surface": "#263143",
+          "on-primary-fixed-variant": "#165037",
+          "outline-variant": "#c0c9c1",
+          "tertiary-fixed-dim": "#ffb95f",
+          "on-surface-variant": "#404943",
+          "on-secondary-fixed-variant": "#005321",
+          "surface-container-highest": "#d8e3fb",
+          "error": "#ba1a1a",
+          "outline": "#707972",
+          "on-secondary": "#ffffff",
+          "on-primary": "#ffffff",
+          "tertiary": "#442800",
+          "on-primary-container": "#85be9e",
+          "surface-container-lowest": "#ffffff",
+          "surface-variant": "#d8e3fb",
+          "on-error": "#ffffff",
+          "surface-bright": "#f9f9ff",
+          "surface-container-low": "#f0f3ff",
+          "inverse-on-surface": "#ecf1ff",
+          "primary-fixed": "#b4f0cd",
+          "on-surface": "#111c2d",
+          "surface-dim": "#cfdaf2",
+          "background": "#f9f9ff",
+          "on-background": "#111c2d",
+          "surface-tint": "#31694e",
+          "on-tertiary-container": "#f69f0d",
+          "primary-container": "#134e35",
+          "primary": "#003622",
+          "on-secondary-container": "#007432",
+          "on-tertiary-fixed-variant": "#653e00",
+          "tertiary-container": "#623c00",
+          "inverse-primary": "#99d3b2",
+          "surface": "#f9f9ff",
+          "secondary": "#006e2f",
+          "surface-container": "#e7eeff",
+          "secondary-fixed-dim": "#4ae176",
+          "primary-fixed-dim": "#99d3b2"
+        },
+        "borderRadius": {
+          "DEFAULT": "0.25rem",
+          "lg": "0.5rem",
+          "xl": "0.75rem",
+          "full": "9999px"
+        },
+        "spacing": {
+          "space-lg": "1.5rem",
+          "space-sm": "0.5rem",
+          "margin": "1rem",
+          "space-xl": "2rem",
+          "space-md": "1rem",
+          "gutter": "1rem",
+          "margin-tablet": "1.5rem",
+          "margin-desktop": "2rem",
+          "gutter-desktop": "1.5rem",
+          "space-xs": "0.25rem"
+        },
+        "fontFamily": {
+          "body-sm": ["Plus Jakarta Sans"],
+          "display-mobile": ["Plus Jakarta Sans"],
+          "body-lg": ["Plus Jakarta Sans"],
+          "label-md": ["Plus Jakarta Sans"],
+          "headline-lg": ["Plus Jakarta Sans"],
+          "headline-lg-mobile": ["Plus Jakarta Sans"],
+          "display": ["Plus Jakarta Sans"],
+          "label-sm": ["Plus Jakarta Sans"],
+          "headline-md": ["Plus Jakarta Sans"],
+          "currency-hero": ["Plus Jakarta Sans"],
+          "body-md": ["Plus Jakarta Sans"],
+          "headline-sm": ["Plus Jakarta Sans"],
+          "currency-hero-mobile": ["Plus Jakarta Sans"],
+          "label-lg": ["Plus Jakarta Sans"]
+        },
+        "fontSize": {
+          "body-sm": ["12px", { "lineHeight": "16px", "fontWeight": "400" }],
+          "display-mobile": ["30px", { "lineHeight": "36px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+          "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+          "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "600" }],
+          "headline-lg": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.01em", "fontWeight": "700" }],
+          "headline-lg-mobile": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.01em", "fontWeight": "700" }],
+          "display": ["40px", { "lineHeight": "48px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+          "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.04em", "fontWeight": "700" }],
+          "headline-md": ["22px", { "lineHeight": "28px", "fontWeight": "600" }],
+          "currency-hero": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+          "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+          "headline-sm": ["18px", { "lineHeight": "24px", "fontWeight": "600" }],
+          "currency-hero-mobile": ["28px", { "lineHeight": "34px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+          "label-lg": ["14px", { "lineHeight": "20px", "letterSpacing": "0.01em", "fontWeight": "600" }]
+        }
+      }
+    }
+  };
+</script>
+</head>
+<body class="bg-surface font-body-md text-body-md text-on-surface antialiased">
+<!-- LEFT PERSISTENT SIDEBAR -->
+<aside class="fixed left-0 top-0 h-full w-64 bg-surface-container-lowest border-r border-outline-variant z-40 hidden lg:flex flex-col justify-between py-space-lg px-space-md">
+<div class="flex flex-col gap-space-lg">
+<!-- App Brand Logo -->
+<div class="flex items-center gap-space-sm px-space-xs">
+<div class="w-9 h-9 rounded-xl bg-primary flex items-center justify-center text-on-primary font-headline-sm text-headline-sm">
+        K
+      </div>
+<div class="flex flex-col">
+<span class="font-headline-sm text-headline-sm text-primary tracking-tight leading-none">KadaiKural</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant tracking-wider uppercase mt-1">Smart Retail CRM</span>
+</div>
+</div>
+<!-- Navigation -->
+<nav class="flex flex-col gap-1.5 pt-space-xs" data-active-classes="bg-primary text-on-primary font-label-lg shadow-sm">
+<a class="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-all font-body-md text-body-md" data-path="dashboard" href="#">
+        Dashboard
+      </a>
+<a class="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-all font-body-md text-body-md" data-path="voice-assistant" href="#">
+        Voice Assistant
+      </a>
+<a class="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-all font-body-md text-body-md" data-path="customers" href="#">
+        Customers
+      </a>
+<a class="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-all font-body-md text-body-md" data-path="credit-ledger" href="#">
+        Credit Ledger
+      </a>
+<a class="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-primary text-on-primary font-label-lg shadow-sm transition-all" data-path="settings" href="#">
+        Settings
+      </a>
+</nav>
+</div>
+<!-- Store Profile Info Footer -->
+<div class="flex flex-col gap-space-sm p-space-sm bg-surface-container-low rounded-xl border border-outline-variant/60">
+<div class="flex items-center gap-2.5">
+<div class="w-8 h-8 rounded-lg bg-surface-container-lowest flex items-center justify-center text-primary font-label-md">
+<span class="material-symbols-outlined text-lg">storefront</span>
+</div>
+<div class="flex flex-col overflow-hidden">
+<span class="font-label-md text-label-md text-on-surface truncate">Sri Murugan Provisions</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant truncate">Chennai, Tamil Nadu</span>
+</div>
+</div>
+<div class="flex items-center justify-between font-label-sm text-label-sm text-on-surface-variant pt-2 border-t border-outline-variant/50">
+<span>System Status</span>
+<span class="flex items-center gap-1 font-label-sm text-secondary">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span> Cloud Synced
+      </span>
+</div>
+</div>
+</aside>
+<!-- MAIN VIEWPORT CONTENT -->
+<div class="lg:pl-64 min-h-screen flex flex-col">
+<!-- TOP NAVIGATION BAR -->
+<header class="sticky top-0 z-30 h-16 bg-surface-container-lowest/90 backdrop-blur-md border-b border-outline-variant px-space-md sm:px-space-desktop flex items-center justify-between">
+<div class="flex items-center gap-space-md">
+<div class="flex items-center gap-space-sm">
+<span class="font-label-lg text-label-lg text-on-surface">Welcome, Murugan</span>
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-label-sm text-label-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span> Ready
+        </span>
+</div>
+<span class="text-outline-variant font-body-md hidden sm:inline">|</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant hidden md:inline-block">Sri Murugan Provisions (Chennai Main Store)</span>
+</div>
+<div class="flex items-center gap-space-sm">
+<div class="px-2.5 py-1 rounded-lg bg-surface-container-low font-label-md text-label-md text-on-surface-variant border border-outline-variant/60 flex items-center gap-1.5">
+<span class="material-symbols-outlined text-sm">language</span>
+<span>English</span>
+</div>
+<button class="relative p-2 rounded-lg hover:bg-surface-container-low text-on-surface-variant transition-colors" title="Notifications">
+<span class="material-symbols-outlined text-xl">notifications</span>
+<span class="absolute top-1.5 right-1.5 w-2 h-2 bg-on-tertiary-container rounded-full"></span>
+</button>
+<div class="flex items-center gap-2.5 pl-2 border-l border-outline-variant">
+<img alt="Murugan profile" class="w-8 h-8 rounded-full object-cover ring-1 ring-outline-variant" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAV2SIbM8iFLiQvFKNwdZBFXshnEpb5zehRGm1YSoznOQnXsCLvGHCXp9fRs2Wdc7McXPJBT3yHXhXKpxoLb78vwv9QMjTlhjMcAY7V_Hw55Y8vSr_YMUNOl8mvYd0iiL8yAk0E0d7uL3KX39GejFVhD39bSFK0opXgHNYJxv44uJh73Uew8ei6JNTBLkMvh4qUA42pQ6BOOTSwpLnj6YP9yCwUaIm8xJbhHkes8hg"/>
+<div class="hidden sm:flex flex-col text-left">
+<span class="font-label-md text-label-md text-on-surface leading-tight">Murugan P.</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Store Owner</span>
+</div>
+</div>
+</div>
+</header>
+<!-- MAIN CRM PAGE CONTAINER -->
+<main class="flex-1 pt-16 p-space-md sm:p-space-desktop max-w-5xl w-full mx-auto flex flex-col gap-space-lg"><div class="flex flex-col w-full gap-space-lg pb-space-xl">
+<!-- Page Heading -->
+<div class="flex flex-col gap-space-xs">
+<h1 class="font-headline-lg text-headline-lg text-on-surface">Settings</h1>
+<p class="font-body-md text-body-md text-on-surface-variant">
+      Manage your shop profile, language preferences and application settings.
+    </p>
+</div>
+<!-- Section 1: Shop Profile -->
+<section class="bg-surface-container-lowest rounded-xl shadow-sm p-space-lg flex flex-col gap-space-md">
+<div class="flex items-center justify-between gap-space-md pb-space-sm">
+<div class="flex items-center gap-space-sm">
+<div class="w-9 h-9 rounded-lg bg-primary-fixed flex items-center justify-center text-on-primary-fixed">
+<span class="material-symbols-outlined text-xl">storefront</span>
+</div>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Shop Profile</h2>
+</div>
+<button class="px-space-md py-space-sm rounded-lg bg-surface-container-low hover:bg-surface-container text-primary font-label-lg text-label-lg transition-colors flex items-center gap-1.5" id="edit-profile-btn" type="button">
+<span class="material-symbols-outlined text-lg">edit</span>
+<span>Edit Profile</span>
+</button>
+</div>
+<div class="flex flex-col gap-space-xs">
+<!-- Shop Name -->
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-sm py-space-md px-space-md rounded-lg bg-surface-container-low/60">
+<div class="flex flex-col">
+<span class="font-label-lg text-label-lg text-on-surface">Shop Name</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Registered business name displayed on receipts</span>
+</div>
+<span class="font-body-md text-body-md text-on-surface font-medium">Sri Murugan Provisions</span>
+</div>
+<!-- Shop Owner -->
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-sm py-space-md px-space-md rounded-lg bg-surface-container-low/60">
+<div class="flex flex-col">
+<span class="font-label-lg text-label-lg text-on-surface">Shop Owner</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Primary account holder</span>
+</div>
+<span class="font-body-md text-body-md text-on-surface font-medium">Murugan</span>
+</div>
+<!-- Mobile Number -->
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-sm py-space-md px-space-md rounded-lg bg-surface-container-low/60">
+<div class="flex flex-col">
+<span class="font-label-lg text-label-lg text-on-surface">Mobile Number</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Used for WhatsApp reminders and login</span>
+</div>
+<span class="font-body-md text-body-md text-on-surface font-medium">+91 98401 11223</span>
+</div>
+<!-- Shop Address -->
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-sm py-space-md px-space-md rounded-lg bg-surface-container-low/60">
+<div class="flex flex-col">
+<span class="font-label-lg text-label-lg text-on-surface">Shop Address</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Physical store location</span>
+</div>
+<span class="font-body-md text-body-md text-on-surface font-medium sm:text-right">No. 18, Usman Road, T. Nagar, Chennai - 600017</span>
+</div>
+</div>
+</section>
+<!-- Section 2: Language Preferences -->
+<section class="bg-surface-container-lowest rounded-xl shadow-sm p-space-lg flex flex-col gap-space-md">
+<div class="flex items-center gap-space-sm pb-space-sm">
+<div class="w-9 h-9 rounded-lg bg-primary-fixed flex items-center justify-center text-on-primary-fixed">
+<span class="material-symbols-outlined text-xl">translate</span>
+</div>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Language Preferences</h2>
+</div>
+<div class="flex flex-col gap-space-xs">
+<!-- Preferred Language -->
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-sm py-space-md px-space-md rounded-lg bg-surface-container-low/60">
+<div class="flex flex-col">
+<label class="font-label-lg text-label-lg text-on-surface" for="preferred-language">Preferred Language</label>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Primary language for customer communications</span>
+</div>
+<select class="w-full sm:w-64 px-3 py-2 rounded-lg bg-surface-container-lowest text-on-surface font-body-md text-body-md shadow-sm focus:outline-none focus:bg-surface-container-lowest" id="preferred-language">
+<option selected="" value="english">English</option>
+<option value="tamil">Tamil</option>
+<option value="tanglish">Tanglish</option>
+</select>
+</div>
+<!-- Voice Input Language -->
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-sm py-space-md px-space-md rounded-lg bg-surface-container-low/60">
+<div class="flex flex-col">
+<label class="font-label-lg text-label-lg text-on-surface" for="voice-input-language">Voice Input Language</label>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Language model used when dictating ledger entries</span>
+</div>
+<select class="w-full sm:w-64 px-3 py-2 rounded-lg bg-surface-container-lowest text-on-surface font-body-md text-body-md shadow-sm focus:outline-none focus:bg-surface-container-lowest" id="voice-input-language">
+<option selected="" value="tanglish">Tanglish (Tamil + English)</option>
+<option value="english">English</option>
+<option value="tamil">Tamil</option>
+</select>
+</div>
+<!-- Default Application Language -->
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-sm py-space-md px-space-md rounded-lg bg-surface-container-low/60">
+<div class="flex flex-col">
+<label class="font-label-lg text-label-lg text-on-surface" for="app-language">Default Application Language</label>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Interface labels, menus, and system alerts</span>
+</div>
+<select class="w-full sm:w-64 px-3 py-2 rounded-lg bg-surface-container-lowest text-on-surface font-body-md text-body-md shadow-sm focus:outline-none focus:bg-surface-container-lowest" id="app-language">
+<option selected="" value="english">English</option>
+<option value="tamil">Tamil</option>
+</select>
+</div>
+</div>
+</section>
+<!-- Section 3: Voice Assistant Settings -->
+<section class="bg-surface-container-lowest rounded-xl shadow-sm p-space-lg flex flex-col gap-space-md">
+<div class="flex items-center justify-between gap-space-md pb-space-sm">
+<div class="flex items-center gap-space-sm">
+<div class="w-9 h-9 rounded-lg bg-primary-fixed flex items-center justify-center text-on-primary-fixed">
+<span class="material-symbols-outlined text-xl">mic</span>
+</div>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Voice Assistant Settings</h2>
+</div>
+<button class="px-space-md py-space-sm rounded-lg bg-primary hover:bg-primary-container text-on-primary font-label-lg text-label-lg transition-colors flex items-center gap-1.5 shadow-sm" id="test-voice-btn" type="button">
+<span class="material-symbols-outlined text-lg">graphic_eq</span>
+<span>Test Voice</span>
+</button>
+</div>
+<div class="flex flex-col gap-space-xs">
+<!-- Speech Recognition -->
+<div class="flex items-center justify-between gap-space-md py-space-md px-space-md rounded-lg bg-surface-container-low/60">
+<div class="flex flex-col">
+<span class="font-label-lg text-label-lg text-on-surface">Speech Recognition</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Allow hands-free voice capture for credit and payment entries</span>
+</div>
+<button aria-checked="true" class="toggle-switch relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full bg-primary transition-colors duration-200 ease-in-out p-0.5" role="switch" type="button">
+<span class="toggle-knob pointer-events-none inline-block h-6 w-6 transform rounded-full bg-on-primary shadow-sm transition duration-200 ease-in-out translate-x-5"></span>
+</button>
+</div>
+<!-- Voice Response -->
+<div class="flex items-center justify-between gap-space-md py-space-md px-space-md rounded-lg bg-surface-container-low/60">
+<div class="flex flex-col">
+<span class="font-label-lg text-label-lg text-on-surface">Voice Response</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Speak back transaction confirmations aloud</span>
+</div>
+<button aria-checked="true" class="toggle-switch relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full bg-primary transition-colors duration-200 ease-in-out p-0.5" role="switch" type="button">
+<span class="toggle-knob pointer-events-none inline-block h-6 w-6 transform rounded-full bg-on-primary shadow-sm transition duration-200 ease-in-out translate-x-5"></span>
+</button>
+</div>
+<!-- Voice Output Language -->
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-sm py-space-md px-space-md rounded-lg bg-surface-container-low/60">
+<div class="flex flex-col">
+<label class="font-label-lg text-label-lg text-on-surface" for="voice-output-language">Voice Output Language</label>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Accent and language for spoken assistant responses</span>
+</div>
+<select class="w-full sm:w-64 px-3 py-2 rounded-lg bg-surface-container-lowest text-on-surface font-body-md text-body-md shadow-sm focus:outline-none focus:bg-surface-container-lowest" id="voice-output-language">
+<option selected="" value="en-IN">English (India)</option>
+<option value="ta-IN">Tamil (India)</option>
+</select>
+</div>
+<!-- Microphone Permission Status -->
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-sm py-space-md px-space-md rounded-lg bg-surface-container-low/60">
+<div class="flex flex-col">
+<span class="font-label-lg text-label-lg text-on-surface">Microphone Permission Status</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Browser audio access required for voice commands</span>
+</div>
+<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-secondary-container text-on-secondary-container font-label-md text-label-md w-fit">
+<span class="w-2 h-2 rounded-full bg-secondary"></span>
+          Granted &amp; Ready
+        </span>
+</div>
+</div>
+</section>
+<!-- Section 4: Notification Preferences -->
+<section class="bg-surface-container-lowest rounded-xl shadow-sm p-space-lg flex flex-col gap-space-md">
+<div class="flex items-center gap-space-sm pb-space-sm">
+<div class="w-9 h-9 rounded-lg bg-primary-fixed flex items-center justify-center text-on-primary-fixed">
+<span class="material-symbols-outlined text-xl">notifications_active</span>
+</div>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Notification Preferences</h2>
+</div>
+<div class="flex flex-col gap-space-xs">
+<!-- Transaction confirmation notifications -->
+<div class="flex items-center justify-between gap-space-md py-space-md px-space-md rounded-lg bg-surface-container-low/60">
+<div class="flex flex-col">
+<span class="font-label-lg text-label-lg text-on-surface">Transaction confirmation notifications</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Instant alert whenever a credit or payment is recorded</span>
+</div>
+<button aria-checked="true" class="toggle-switch relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full bg-primary transition-colors duration-200 ease-in-out p-0.5" role="switch" type="button">
+<span class="toggle-knob pointer-events-none inline-block h-6 w-6 transform rounded-full bg-on-primary shadow-sm transition duration-200 ease-in-out translate-x-5"></span>
+</button>
+</div>
+<!-- Daily outstanding balance summary -->
+<div class="flex items-center justify-between gap-space-md py-space-md px-space-md rounded-lg bg-surface-container-low/60">
+<div class="flex flex-col">
+<span class="font-label-lg text-label-lg text-on-surface">Daily outstanding balance summary</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">End-of-day digest of total pending collections</span>
+</div>
+<button aria-checked="true" class="toggle-switch relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full bg-primary transition-colors duration-200 ease-in-out p-0.5" role="switch" type="button">
+<span class="toggle-knob pointer-events-none inline-block h-6 w-6 transform rounded-full bg-on-primary shadow-sm transition duration-200 ease-in-out translate-x-5"></span>
+</button>
+</div>
+<!-- Payment reminders -->
+<div class="flex items-center justify-between gap-space-md py-space-md px-space-md rounded-lg bg-surface-container-low/60">
+<div class="flex flex-col">
+<span class="font-label-lg text-label-lg text-on-surface">Payment reminders</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Scheduled alerts for overdue customer balances</span>
+</div>
+<button aria-checked="true" class="toggle-switch relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full bg-primary transition-colors duration-200 ease-in-out p-0.5" role="switch" type="button">
+<span class="toggle-knob pointer-events-none inline-block h-6 w-6 transform rounded-full bg-on-primary shadow-sm transition duration-200 ease-in-out translate-x-5"></span>
+</button>
+</div>
+</div>
+</section>
+<!-- Section 5: Account Settings -->
+<section class="bg-surface-container-lowest rounded-xl shadow-sm p-space-lg flex flex-col gap-space-md">
+<div class="flex items-center gap-space-sm pb-space-sm">
+<div class="w-9 h-9 rounded-lg bg-primary-fixed flex items-center justify-center text-on-primary-fixed">
+<span class="material-symbols-outlined text-xl">manage_accounts</span>
+</div>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Account Settings</h2>
+</div>
+<div class="flex flex-col gap-space-xs">
+<!-- Change Password -->
+<div class="flex items-center justify-between gap-space-md py-space-md px-space-md rounded-lg bg-surface-container-low/60">
+<div class="flex flex-col">
+<span class="font-label-lg text-label-lg text-on-surface">Change Password</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Update your store login credentials</span>
+</div>
+<button class="action-btn px-space-md py-space-sm rounded-lg bg-surface-container-lowest hover:bg-surface-container text-primary font-label-lg text-label-lg shadow-sm transition-colors" data-action="Change Password" type="button">
+          Change
+        </button>
+</div>
+<!-- Privacy Settings -->
+<div class="flex items-center justify-between gap-space-md py-space-md px-space-md rounded-lg bg-surface-container-low/60">
+<div class="flex flex-col">
+<span class="font-label-lg text-label-lg text-on-surface">Privacy Settings</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Control data backup and customer ledger visibility</span>
+</div>
+<button class="action-btn px-space-md py-space-sm rounded-lg bg-surface-container-lowest hover:bg-surface-container text-primary font-label-lg text-label-lg shadow-sm transition-colors" data-action="Privacy Settings" type="button">
+          Manage
+        </button>
+</div>
+<!-- Logout -->
+<div class="flex items-center justify-between gap-space-md py-space-md px-space-md rounded-lg bg-surface-container-low/60">
+<div class="flex flex-col">
+<span class="font-label-lg text-label-lg text-on-surface">Logout</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Sign out of Sri Murugan Provisions on this device</span>
+</div>
+<button class="action-btn px-space-md py-space-sm rounded-lg bg-error-container hover:bg-error text-on-error-container hover:text-on-error font-label-lg text-label-lg transition-colors flex items-center gap-1.5" data-action="Logout" type="button">
+<span class="material-symbols-outlined text-lg">logout</span>
+<span>Logout</span>
+</button>
+</div>
+</div>
+</section>
+<!-- Subtle Feedback Toast -->
+<div class="fixed bottom-6 right-6 z-50 hidden items-center gap-2 px-4 py-3 rounded-xl bg-inverse-surface text-inverse-on-surface shadow-lg font-label-md text-label-md" id="settings-toast">
+<span class="material-symbols-outlined text-lg text-secondary-fixed">check_circle</span>
+<span id="settings-toast-text">Settings updated</span>
+</div>
+</div>
+<script>
+  (function () {
+    const toast = document.getElementById('settings-toast');
+    const toastText = document.getElementById('settings-toast-text');
+    let toastTimer;
+
+    function showToast(message) {
+      toastText.textContent = message;
+      toast.classList.remove('hidden');
+      toast.classList.add('flex');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+        toast.classList.remove('flex');
+      }, 2400);
+    }
+
+    document.querySelectorAll('.toggle-switch').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const isChecked = btn.getAttribute('aria-checked') === 'true';
+        const nextState = !isChecked;
+        btn.setAttribute('aria-checked', String(nextState));
+        const knob = btn.querySelector('.toggle-knob');
+
+        if (nextState) {
+          btn.classList.remove('bg-outline-variant');
+          btn.classList.add('bg-primary');
+          knob.classList.remove('translate-x-0');
+          knob.classList.add('translate-x-5');
+          showToast('Preference enabled');
+        } else {
+          btn.classList.remove('bg-primary');
+          btn.classList.add('bg-outline-variant');
+          knob.classList.remove('translate-x-5');
+          knob.classList.add('translate-x-0');
+          showToast('Preference disabled');
+        }
+      });
+    });
+
+    const testVoiceBtn = document.getElementById('test-voice-btn');
+    if (testVoiceBtn) {
+      testVoiceBtn.addEventListener('click', () => {
+        const label = testVoiceBtn.querySelector('span:last-child');
+        label.textContent = 'Listening...';
+        showToast('Voice assistant is ready');
+        setTimeout(() => {
+          label.textContent = 'Test Voice';
+        }, 1800);
+      });
+    }
+
+    const editProfileBtn = document.getElementById('edit-profile-btn');
+    if (editProfileBtn) {
+      editProfileBtn.addEventListener('click', () => {
+        showToast('Profile editing is ready');
+      });
+    }
+
+    document.querySelectorAll('.action-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const action = btn.getAttribute('data-action');
+        showToast(action + ' selected');
+      });
+    });
+
+    document.querySelectorAll('select').forEach((select) => {
+      select.addEventListener('change', () => {
+        showToast('Language preference saved');
+      });
+    });
+  })();
+</script></main>
+</div>
+</body></html>

@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<meta content="web_dashboard" name="shell-type"/>
+<title>Credit Ledger | KadaiKural CRM</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<style>
+  @layer base {
+    html, body { margin: 0; padding: 0; }
+    body { overscroll-behavior: none; }
+    main > :first-child { margin-top: 0 !important; }
+    main > :last-child { margin-bottom: 0 !important; }
+  }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+</style>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+  tailwind.config = {
+    darkMode: "class",
+    theme: {
+      extend: {
+        "colors": {
+          "on-secondary-fixed": "#002109",
+          "on-tertiary-fixed": "#2a1700",
+          "secondary-fixed": "#6bff8f",
+          "error-container": "#ffdad6",
+          "on-tertiary": "#ffffff",
+          "on-primary-fixed": "#002113",
+          "on-error-container": "#93000a",
+          "surface-container-high": "#dee8ff",
+          "tertiary-fixed": "#ffddb8",
+          "secondary-container": "#6bff8f",
+          "inverse-surface": "#263143",
+          "on-primary-fixed-variant": "#165037",
+          "outline-variant": "#c0c9c1",
+          "tertiary-fixed-dim": "#ffb95f",
+          "on-surface-variant": "#404943",
+          "on-secondary-fixed-variant": "#005321",
+          "surface-container-highest": "#d8e3fb",
+          "error": "#ba1a1a",
+          "outline": "#707972",
+          "on-secondary": "#ffffff",
+          "on-primary": "#ffffff",
+          "tertiary": "#442800",
+          "on-primary-container": "#85be9e",
+          "surface-container-lowest": "#ffffff",
+          "surface-variant": "#d8e3fb",
+          "on-error": "#ffffff",
+          "surface-bright": "#f9f9ff",
+          "surface-container-low": "#f0f3ff",
+          "inverse-on-surface": "#ecf1ff",
+          "primary-fixed": "#b4f0cd",
+          "on-surface": "#111c2d",
+          "surface-dim": "#cfdaf2",
+          "background": "#f9f9ff",
+          "on-background": "#111c2d",
+          "surface-tint": "#31694e",
+          "on-tertiary-container": "#f69f0d",
+          "primary-container": "#134e35",
+          "primary": "#003622",
+          "on-secondary-container": "#007432",
+          "on-tertiary-fixed-variant": "#653e00",
+          "tertiary-container": "#623c00",
+          "inverse-primary": "#99d3b2",
+          "surface": "#f9f9ff",
+          "secondary": "#006e2f",
+          "surface-container": "#e7eeff",
+          "secondary-fixed-dim": "#4ae176",
+          "primary-fixed-dim": "#99d3b2"
+        },
+        "borderRadius": {
+          "DEFAULT": "0.25rem",
+          "lg": "0.5rem",
+          "xl": "0.75rem",
+          "full": "9999px"
+        },
+        "spacing": {
+          "space-lg": "1.5rem",
+          "space-sm": "0.5rem",
+          "margin": "1rem",
+          "space-xl": "2rem",
+          "space-md": "1rem",
+          "gutter": "1rem",
+          "margin-tablet": "1.5rem",
+          "margin-desktop": "2rem",
+          "gutter-desktop": "1.5rem",
+          "space-xs": "0.25rem"
+        },
+        "fontFamily": {
+          "body-sm": ["Plus Jakarta Sans"],
+          "display-mobile": ["Plus Jakarta Sans"],
+          "body-lg": ["Plus Jakarta Sans"],
+          "label-md": ["Plus Jakarta Sans"],
+          "headline-lg": ["Plus Jakarta Sans"],
+          "headline-lg-mobile": ["Plus Jakarta Sans"],
+          "display": ["Plus Jakarta Sans"],
+          "label-sm": ["Plus Jakarta Sans"],
+          "headline-md": ["Plus Jakarta Sans"],
+          "currency-hero": ["Plus Jakarta Sans"],
+          "body-md": ["Plus Jakarta Sans"],
+          "headline-sm": ["Plus Jakarta Sans"],
+          "currency-hero-mobile": ["Plus Jakarta Sans"],
+          "label-lg": ["Plus Jakarta Sans"]
+        },
+        "fontSize": {
+          "body-sm": ["12px", { "lineHeight": "16px", "fontWeight": "400" }],
+          "display-mobile": ["30px", { "lineHeight": "36px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+          "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+          "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "600" }],
+          "headline-lg": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.01em", "fontWeight": "700" }],
+          "headline-lg-mobile": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.01em", "fontWeight": "700" }],
+          "display": ["40px", { "lineHeight": "48px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+          "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.04em", "fontWeight": "700" }],
+          "headline-md": ["22px", { "lineHeight": "28px", "fontWeight": "600" }],
+          "currency-hero": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+          "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+          "headline-sm": ["18px", { "lineHeight": "24px", "fontWeight": "600" }],
+          "currency-hero-mobile": ["28px", { "lineHeight": "34px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+          "label-lg": ["14px", { "lineHeight": "20px", "letterSpacing": "0.01em", "fontWeight": "600" }]
+        }
+      }
+    }
+  };
+</script>
+</head>
+<body class="bg-surface font-body-md text-body-md text-on-surface antialiased">
+<!-- LEFT PERSISTENT SIDEBAR -->
+<aside class="fixed left-0 top-0 h-full w-64 bg-surface-container-lowest border-r border-outline-variant z-40 hidden lg:flex flex-col justify-between py-space-lg px-space-md">
+<div class="flex flex-col gap-space-lg">
+<!-- App Brand Logo -->
+<div class="flex items-center gap-space-sm px-space-xs">
+<div class="w-9 h-9 rounded-xl bg-primary flex items-center justify-center text-on-primary font-headline-sm text-headline-sm">
+        K
+      </div>
+<div class="flex flex-col">
+<span class="font-headline-sm text-headline-sm text-primary tracking-tight leading-none">KadaiKural</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant tracking-wider uppercase mt-1">Smart Retail CRM</span>
+</div>
+</div>
+<!-- Navigation -->
+<nav class="flex flex-col gap-1.5 pt-space-xs" data-active-classes="bg-primary text-on-primary font-label-lg shadow-sm">
+<a class="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-all font-body-md text-body-md" data-path="dashboard" href="#">
+        Dashboard
+      </a>
+<a class="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-all font-body-md text-body-md" data-path="voice-assistant" href="#">
+        Voice Assistant
+      </a>
+<a class="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-all font-body-md text-body-md" data-path="customers" href="#">
+        Customers
+      </a>
+<a aria-current="page" class="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-primary text-on-primary font-label-lg shadow-sm" data-path="credit-ledger" href="#">
+        Credit Ledger
+      </a>
+<a class="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-all font-body-md text-body-md" data-path="settings" href="#">
+        Settings
+      </a>
+</nav>
+</div>
+<!-- Store Profile Info Footer -->
+<div class="flex flex-col gap-space-sm p-space-sm bg-surface-container-low rounded-xl border border-outline-variant/60">
+<div class="flex items-center gap-2.5">
+<div class="w-8 h-8 rounded-lg bg-surface-container-lowest flex items-center justify-center text-primary font-label-md">
+<span class="material-symbols-outlined text-lg">storefront</span>
+</div>
+<div class="flex flex-col overflow-hidden">
+<span class="font-label-md text-label-md text-on-surface truncate">Sri Murugan Provisions</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant truncate">Chennai, Tamil Nadu</span>
+</div>
+</div>
+<div class="flex items-center justify-between font-label-sm text-label-sm text-on-surface-variant pt-2 border-t border-outline-variant/50">
+<span>System Status</span>
+<span class="flex items-center gap-1 font-label-sm text-secondary">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span> Cloud Synced
+      </span>
+</div>
+</div>
+</aside>
+<!-- MAIN VIEWPORT CONTENT -->
+<div class="lg:pl-64 min-h-screen flex flex-col">
+<!-- TOP NAVIGATION BAR -->
+<header class="sticky top-0 z-30 h-16 bg-surface-container-lowest/90 backdrop-blur-md border-b border-outline-variant px-space-md sm:px-space-desktop flex items-center justify-between">
+<div class="flex items-center gap-space-md">
+<div class="flex items-center gap-space-sm">
+<span class="font-label-lg text-label-lg text-on-surface">Welcome, Murugan</span>
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-label-sm text-label-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span> Ready
+        </span>
+</div>
+<span class="text-outline-variant font-body-md hidden sm:inline">|</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant hidden md:inline-block">Sri Murugan Provisions (Chennai Main Store)</span>
+</div>
+<div class="flex items-center gap-space-sm">
+<div class="px-2.5 py-1 rounded-lg bg-surface-container-low font-label-md text-label-md text-on-surface-variant border border-outline-variant/60 flex items-center gap-1.5">
+<span class="material-symbols-outlined text-sm">language</span>
+<span>English</span>
+</div>
+<button class="relative p-2 rounded-lg hover:bg-surface-container-low text-on-surface-variant transition-colors" title="Notifications">
+<span class="material-symbols-outlined text-xl">notifications</span>
+<span class="absolute top-1.5 right-1.5 w-2 h-2 bg-on-tertiary-container rounded-full"></span>
+</button>
+<div class="flex items-center gap-2.5 pl-2 border-l border-outline-variant">
+<img alt="Murugan profile" class="w-8 h-8 rounded-full object-cover ring-1 ring-outline-variant" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAV2SIbM8iFLiQvFKNwdZBFXshnEpb5zehRGm1YSoznOQnXsCLvGHCXp9fRs2Wdc7McXPJBT3yHXhXKpxoLb78vwv9QMjTlhjMcAY7V_Hw55Y8vSr_YMUNOl8mvYd0iiL8yAk0E0d7uL3KX39GejFVhD39bSFK0opXgHNYJxv44uJh73Uew8ei6JNTBLkMvh4qUA42pQ6BOOTSwpLnj6YP9yCwUaIm8xJbhHkes8hg"/>
+<div class="hidden sm:flex flex-col text-left">
+<span class="font-label-md text-label-md text-on-surface leading-tight">Murugan P.</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Store Owner</span>
+</div>
+</div>
+</div>
+</header>
+<!-- MAIN CRM PAGE CONTAINER -->
+<main class="flex-1 pt-16 p-space-md sm:p-space-desktop max-w-5xl w-full mx-auto flex flex-col gap-space-lg"><div class="flex flex-col w-full gap-space-lg">
+<!-- PAGE HEADER & PRIMARY CONTROLS -->
+<header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-space-md">
+<div class="flex flex-col gap-1">
+<div class="flex items-center gap-2">
+<h1 class="font-headline-lg text-headline-lg text-on-surface tracking-tight">Credit Ledger</h1>
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-label-sm text-label-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span> Live Sync
+        </span>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant">Track all customer credit and payment transactions in one place.</p>
+</div>
+<!-- Right Controls: Date Pill & New Transaction Button -->
+<div class="flex items-center flex-wrap gap-2.5">
+<button class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-surface-container-lowest text-on-surface hover:bg-surface-container-low shadow-sm transition-all font-label-md text-label-md" type="button">
+<span class="material-symbols-outlined text-base text-primary">calendar_month</span>
+<span>This Month (Oct 1 - Oct 31, 2024)</span>
+<span class="material-symbols-outlined text-sm text-on-surface-variant">expand_more</span>
+</button>
+<button class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-on-primary hover:bg-primary-container shadow-md transition-all font-label-md text-label-md" type="button">
+<span class="material-symbols-outlined text-base">add_circle</span>
+<span>Record Entry</span>
+</button>
+</div>
+</header>
+<!-- SLIM COMPACT METRIC SUMMARY BAR -->
+<section class="bg-surface-container-lowest rounded-2xl shadow-sm overflow-hidden">
+<div class="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-outline-variant/30">
+<!-- 1. Total Credit Given -->
+<div class="flex items-center justify-between p-space-md sm:p-5">
+<div class="flex items-center gap-3.5">
+<div class="w-10 h-10 rounded-xl bg-tertiary-fixed/30 flex items-center justify-center text-on-tertiary-container">
+<span class="material-symbols-outlined text-xl">output</span>
+</div>
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Total Credit Given</span>
+<div class="flex items-baseline gap-2 mt-0.5">
+<span class="font-headline-md text-headline-md text-on-surface font-semibold tracking-tight">₹85,400</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">142 transactions</span>
+</div>
+</div>
+</div>
+</div>
+<!-- 2. Total Payments Received -->
+<div class="flex items-center justify-between p-space-md sm:p-5">
+<div class="flex items-center gap-3.5">
+<div class="w-10 h-10 rounded-xl bg-primary-fixed/40 flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-xl">payments</span>
+</div>
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Total Payments Received</span>
+<div class="flex items-baseline gap-2 mt-0.5">
+<span class="font-headline-md text-headline-md text-secondary font-semibold tracking-tight">₹62,800</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">98 settlements</span>
+</div>
+</div>
+</div>
+</div>
+<!-- 3. Net Outstanding -->
+<div class="flex items-center justify-between p-space-md sm:p-5 bg-surface-container-low/40">
+<div class="flex items-center gap-3.5">
+<div class="w-10 h-10 rounded-xl bg-tertiary-container text-tertiary-fixed flex items-center justify-center">
+<span class="material-symbols-outlined text-xl">account_balance_wallet</span>
+</div>
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-on-tertiary-fixed-variant uppercase tracking-wider font-semibold">Net Outstanding</span>
+<div class="flex items-baseline gap-2 mt-0.5">
+<span class="font-headline-md text-headline-md text-tertiary-container font-bold tracking-tight">₹22,600</span>
+<span class="font-label-sm text-label-sm px-1.5 py-0.5 rounded bg-tertiary-fixed/60 text-on-tertiary-fixed font-medium">To Collect</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- SEARCH, FILTER & EXPORT TOOLBAR -->
+<section class="flex flex-col gap-3">
+<!-- Filter Tabs & Actions -->
+<div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+<!-- Tabs (Type Filters) -->
+<div class="inline-flex p-1 bg-surface-container-low rounded-xl gap-1 self-start">
+<button class="px-3.5 py-1.5 rounded-lg bg-surface-container-lowest text-primary font-label-md text-label-md shadow-sm" type="button">
+          All Transactions <span class="ml-1 text-on-surface-variant font-normal">240</span>
+</button>
+<button class="px-3.5 py-1.5 rounded-lg text-on-surface-variant hover:text-on-surface font-label-md text-label-md transition-colors" type="button">
+          Credit <span class="ml-1 opacity-70">142</span>
+</button>
+<button class="px-3.5 py-1.5 rounded-lg text-on-surface-variant hover:text-on-surface font-label-md text-label-md transition-colors" type="button">
+          Payment <span class="ml-1 opacity-70">98</span>
+</button>
+</div>
+<!-- Quick Action: Export CSV -->
+<div class="flex items-center gap-2 self-end md:self-auto">
+<button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface-container-lowest text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low shadow-sm font-label-md text-label-md transition-all" type="button">
+<span class="material-symbols-outlined text-base">download</span>
+<span>Export CSV</span>
+</button>
+</div>
+</div>
+<!-- Search Input & Secondary Dropdown Filters -->
+<div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+<!-- Search Input with embedded micro-voice button -->
+<div class="sm:col-span-6 md:col-span-7 relative flex items-center">
+<span class="material-symbols-outlined absolute left-3.5 text-on-surface-variant text-lg pointer-events-none">search</span>
+<input class="w-full pl-10 pr-10 py-2.5 bg-surface-container-lowest rounded-xl font-body-md text-body-md text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary shadow-sm" placeholder="Search by customer name, mobile, or transaction ID..." type="text"/>
+<button class="absolute right-2.5 p-1 rounded-lg text-on-surface-variant hover:text-primary hover:bg-surface-container transition-colors" title="Voice Search" type="button">
+<span class="material-symbols-outlined text-lg">mic</span>
+</button>
+</div>
+<!-- Date Range Dropdown -->
+<div class="sm:col-span-3 md:col-span-3 relative">
+<select class="w-full appearance-none pl-3.5 pr-9 py-2.5 bg-surface-container-lowest rounded-xl font-body-md text-body-md text-on-surface focus:outline-none focus:ring-2 focus:ring-primary shadow-sm cursor-pointer">
+<option>Last 30 Days</option>
+<option>Today</option>
+<option>Yesterday</option>
+<option>This Week</option>
+<option>Last Month</option>
+<option>Custom Range</option>
+</select>
+<span class="material-symbols-outlined absolute right-3 top-3 text-on-surface-variant text-sm pointer-events-none">unfold_more</span>
+</div>
+<!-- Customer Filter Dropdown -->
+<div class="sm:col-span-3 md:col-span-2 relative">
+<select class="w-full appearance-none pl-3.5 pr-9 py-2.5 bg-surface-container-lowest rounded-xl font-body-md text-body-md text-on-surface focus:outline-none focus:ring-2 focus:ring-primary shadow-sm cursor-pointer">
+<option>All Customers</option>
+<option>Ravi Kumar</option>
+<option>Priya Sundaram</option>
+<option>Karthik Raja</option>
+<option>Meenakshi Ammal</option>
+</select>
+<span class="material-symbols-outlined absolute right-3 top-3 text-on-surface-variant text-sm pointer-events-none">unfold_more</span>
+</div>
+</div>
+</section>
+<!-- MAIN TRANSACTION LEDGER TABLE -->
+<section class="bg-surface-container-lowest rounded-2xl shadow-sm overflow-hidden flex flex-col">
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse min-w-[900px]">
+<thead>
+<tr class="bg-surface-container-low text-on-surface-variant font-label-sm text-label-sm uppercase tracking-wider">
+<th class="py-3 px-4">Txn ID</th>
+<th class="py-3 px-4">Date &amp; Time</th>
+<th class="py-3 px-4">Customer</th>
+<th class="py-3 px-4">Description</th>
+<th class="py-3 px-3 text-center">Type</th>
+<th class="py-3 px-4 text-right">Amount</th>
+<th class="py-3 px-4 text-right">Net Balance</th>
+<th class="py-3 px-4 text-center">Status</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant/20 font-body-md text-body-md">
+<!-- ROW 1: Ravi Kumar - Credit -->
+<tr class="hover:bg-surface-container-low/40 transition-colors group">
+<td class="py-3.5 px-4 font-label-md text-label-md text-on-surface-variant group-hover:text-primary">TXN-8942</td>
+<td class="py-3.5 px-4 whitespace-nowrap text-on-surface">
+<span class="font-medium">Oct 24, 2024</span>
+<span class="block font-body-sm text-body-sm text-on-surface-variant">11:42 AM</span>
+</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<div class="flex items-center gap-2.5">
+<div class="w-8 h-8 rounded-full bg-surface-container-high text-primary flex items-center justify-center font-label-sm text-label-sm font-bold">
+                  RK
+                </div>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface font-semibold">Ravi Kumar</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">+91 9876543210</span>
+</div>
+</div>
+</td>
+<td class="py-3.5 px-4 max-w-xs text-on-surface">
+<span class="truncate block">Ponni Boiled Rice 10kg &amp; Toor Dal 2kg</span>
+</td>
+<td class="py-3.5 px-3 text-center whitespace-nowrap">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-tertiary-fixed/40 text-tertiary-container font-label-sm text-label-sm font-semibold">
+                Credit
+              </span>
+</td>
+<td class="py-3.5 px-4 text-right whitespace-nowrap font-label-lg text-label-lg text-on-tertiary-container font-bold">
+              +₹500
+            </td>
+<td class="py-3.5 px-4 text-right whitespace-nowrap font-label-md text-label-md text-on-surface font-semibold">
+              ₹1,500
+            </td>
+<td class="py-3.5 px-4 text-center whitespace-nowrap">
+<span class="inline-flex items-center gap-1 font-label-sm text-label-sm text-secondary font-medium">
+<span class="material-symbols-outlined text-sm" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span>Completed</span>
+</span>
+</td>
+</tr>
+<!-- ROW 2: Priya Sundaram - Payment -->
+<tr class="hover:bg-surface-container-low/40 transition-colors group">
+<td class="py-3.5 px-4 font-label-md text-label-md text-on-surface-variant group-hover:text-primary">TXN-8941</td>
+<td class="py-3.5 px-4 whitespace-nowrap text-on-surface">
+<span class="font-medium">Oct 24, 2024</span>
+<span class="block font-body-sm text-body-sm text-on-surface-variant">10:15 AM</span>
+</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<div class="flex items-center gap-2.5">
+<div class="w-8 h-8 rounded-full bg-primary-fixed text-primary flex items-center justify-center font-label-sm text-label-sm font-bold">
+                  PS
+                </div>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface font-semibold">Priya Sundaram</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">+91 9444098213</span>
+</div>
+</div>
+</td>
+<td class="py-3.5 px-4 max-w-xs text-on-surface">
+<span class="truncate block">Google Pay UPI Settlement</span>
+</td>
+<td class="py-3.5 px-3 text-center whitespace-nowrap">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-label-sm text-label-sm font-semibold">
+                Payment
+              </span>
+</td>
+<td class="py-3.5 px-4 text-right whitespace-nowrap font-label-lg text-label-lg text-secondary font-bold">
+              -₹2,400
+            </td>
+<td class="py-3.5 px-4 text-right whitespace-nowrap font-label-md text-label-md text-on-surface font-semibold">
+              ₹0.00
+            </td>
+<td class="py-3.5 px-4 text-center whitespace-nowrap">
+<span class="inline-flex items-center gap-1 font-label-sm text-label-sm text-secondary font-medium">
+<span class="material-symbols-outlined text-sm" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span>Completed</span>
+</span>
+</td>
+</tr>
+<!-- ROW 3: Karthik Raja - Credit -->
+<tr class="hover:bg-surface-container-low/40 transition-colors group">
+<td class="py-3.5 px-4 font-label-md text-label-md text-on-surface-variant group-hover:text-primary">TXN-8940</td>
+<td class="py-3.5 px-4 whitespace-nowrap text-on-surface">
+<span class="font-medium">Oct 23, 2024</span>
+<span class="block font-body-sm text-body-sm text-on-surface-variant">07:30 PM</span>
+</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<div class="flex items-center gap-2.5">
+<div class="w-8 h-8 rounded-full bg-surface-container-high text-primary flex items-center justify-center font-label-sm text-label-sm font-bold">
+                  KR
+                </div>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface font-semibold">Karthik Raja</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">+91 9797115567</span>
+</div>
+</div>
+</td>
+<td class="py-3.5 px-4 max-w-xs text-on-surface">
+<span class="truncate block">Sunflower Oil 2L &amp; Masala Packets</span>
+</td>
+<td class="py-3.5 px-3 text-center whitespace-nowrap">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-tertiary-fixed/40 text-tertiary-container font-label-sm text-label-sm font-semibold">
+                Credit
+              </span>
+</td>
+<td class="py-3.5 px-4 text-right whitespace-nowrap font-label-lg text-label-lg text-on-tertiary-container font-bold">
+              +₹850
+            </td>
+<td class="py-3.5 px-4 text-right whitespace-nowrap font-label-md text-label-md text-on-surface font-semibold">
+              ₹850
+            </td>
+<td class="py-3.5 px-4 text-center whitespace-nowrap">
+<span class="inline-flex items-center gap-1 font-label-sm text-label-sm text-secondary font-medium">
+<span class="material-symbols-outlined text-sm" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span>Completed</span>
+</span>
+</td>
+</tr>
+<!-- ROW 4: Meenakshi Ammal - Payment -->
+<tr class="hover:bg-surface-container-low/40 transition-colors group">
+<td class="py-3.5 px-4 font-label-md text-label-md text-on-surface-variant group-hover:text-primary">TXN-8939</td>
+<td class="py-3.5 px-4 whitespace-nowrap text-on-surface">
+<span class="font-medium">Oct 23, 2024</span>
+<span class="block font-body-sm text-body-sm text-on-surface-variant">04:10 PM</span>
+</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<div class="flex items-center gap-2.5">
+<div class="w-8 h-8 rounded-full bg-primary-fixed text-primary flex items-center justify-center font-label-sm text-label-sm font-bold">
+                  MA
+                </div>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface font-semibold">Meenakshi Ammal</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">+91 9190031771</span>
+</div>
+</div>
+</td>
+<td class="py-3.5 px-4 max-w-xs text-on-surface">
+<span class="truncate block">Partial Cash Payment</span>
+</td>
+<td class="py-3.5 px-3 text-center whitespace-nowrap">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-label-sm text-label-sm font-semibold">
+                Payment
+              </span>
+</td>
+<td class="py-3.5 px-4 text-right whitespace-nowrap font-label-lg text-label-lg text-secondary font-bold">
+              -₹1,000
+            </td>
+<td class="py-3.5 px-4 text-right whitespace-nowrap font-label-md text-label-md text-on-surface font-semibold">
+              ₹3,420
+            </td>
+<td class="py-3.5 px-4 text-center whitespace-nowrap">
+<span class="inline-flex items-center gap-1 font-label-sm text-label-sm text-secondary font-medium">
+<span class="material-symbols-outlined text-sm" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span>Completed</span>
+</span>
+</td>
+</tr>
+<!-- ROW 5: Anitha Venkatesh - Payment -->
+<tr class="hover:bg-surface-container-low/40 transition-colors group">
+<td class="py-3.5 px-4 font-label-md text-label-md text-on-surface-variant group-hover:text-primary">TXN-8938</td>
+<td class="py-3.5 px-4 whitespace-nowrap text-on-surface">
+<span class="font-medium">Oct 22, 2024</span>
+<span class="block font-body-sm text-body-sm text-on-surface-variant">06:45 PM</span>
+</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<div class="flex items-center gap-2.5">
+<div class="w-8 h-8 rounded-full bg-primary-fixed text-primary flex items-center justify-center font-label-sm text-label-sm font-bold">
+                  AV
+                </div>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface font-semibold">Anitha Venkatesh</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">+91 9198842119</span>
+</div>
+</div>
+</td>
+<td class="py-3.5 px-4 max-w-xs text-on-surface">
+<span class="truncate block">Monthly Grocery Settlement (UPI)</span>
+</td>
+<td class="py-3.5 px-3 text-center whitespace-nowrap">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-label-sm text-label-sm font-semibold">
+                Payment
+              </span>
+</td>
+<td class="py-3.5 px-4 text-right whitespace-nowrap font-label-lg text-label-lg text-secondary font-bold">
+              -₹3,500
+            </td>
+<td class="py-3.5 px-4 text-right whitespace-nowrap font-label-md text-label-md text-on-surface font-semibold">
+              ₹0.00
+            </td>
+<td class="py-3.5 px-4 text-center whitespace-nowrap">
+<span class="inline-flex items-center gap-1 font-label-sm text-label-sm text-secondary font-medium">
+<span class="material-symbols-outlined text-sm" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span>Completed</span>
+</span>
+</td>
+</tr>
+<!-- ROW 6: Selvam Electric Works - Credit -->
+<tr class="hover:bg-surface-container-low/40 transition-colors group">
+<td class="py-3.5 px-4 font-label-md text-label-md text-on-surface-variant group-hover:text-primary">TXN-8937</td>
+<td class="py-3.5 px-4 whitespace-nowrap text-on-surface">
+<span class="font-medium">Oct 22, 2024</span>
+<span class="block font-body-sm text-body-sm text-on-surface-variant">02:15 PM</span>
+</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<div class="flex items-center gap-2.5">
+<div class="w-8 h-8 rounded-full bg-surface-container-high text-primary flex items-center justify-center font-label-sm text-label-sm font-bold">
+                  SE
+                </div>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface font-semibold">Selvam Electric Works</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">+91 9199400882</span>
+</div>
+</div>
+</td>
+<td class="py-3.5 px-4 max-w-xs text-on-surface">
+<span class="truncate block">Tea, Snacks &amp; Provisions</span>
+</td>
+<td class="py-3.5 px-3 text-center whitespace-nowrap">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-tertiary-fixed/40 text-tertiary-container font-label-sm text-label-sm font-semibold">
+                Credit
+              </span>
+</td>
+<td class="py-3.5 px-4 text-right whitespace-nowrap font-label-lg text-label-lg text-on-tertiary-container font-bold">
+              +₹450
+            </td>
+<td class="py-3.5 px-4 text-right whitespace-nowrap font-label-md text-label-md text-on-surface font-semibold">
+              ₹950
+            </td>
+<td class="py-3.5 px-4 text-center whitespace-nowrap">
+<span class="inline-flex items-center gap-1 font-label-sm text-label-sm text-secondary font-medium">
+<span class="material-symbols-outlined text-sm" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span>Completed</span>
+</span>
+</td>
+</tr>
+<!-- ROW 7: Rajesh Kannan - Payment -->
+<tr class="hover:bg-surface-container-low/40 transition-colors group">
+<td class="py-3.5 px-4 font-label-md text-label-md text-on-surface-variant group-hover:text-primary">TXN-8936</td>
+<td class="py-3.5 px-4 whitespace-nowrap text-on-surface">
+<span class="font-medium">Oct 21, 2024</span>
+<span class="block font-body-sm text-body-sm text-on-surface-variant">11:00 AM</span>
+</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<div class="flex items-center gap-2.5">
+<div class="w-8 h-8 rounded-full bg-primary-fixed text-primary flex items-center justify-center font-label-sm text-label-sm font-bold">
+                  RK
+                </div>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface font-semibold">Rajesh Kannan</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">+91 9884055123</span>
+</div>
+</div>
+</td>
+<td class="py-3.5 px-4 max-w-xs text-on-surface">
+<span class="truncate block">Cash Payment Counter</span>
+</td>
+<td class="py-3.5 px-3 text-center whitespace-nowrap">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-label-sm text-label-sm font-semibold">
+                Payment
+              </span>
+</td>
+<td class="py-3.5 px-4 text-right whitespace-nowrap font-label-lg text-label-lg text-secondary font-bold">
+              -₹800
+            </td>
+<td class="py-3.5 px-4 text-right whitespace-nowrap font-label-md text-label-md text-on-surface font-semibold">
+              ₹800
+            </td>
+<td class="py-3.5 px-4 text-center whitespace-nowrap">
+<span class="inline-flex items-center gap-1 font-label-sm text-label-sm text-secondary font-medium">
+<span class="material-symbols-outlined text-sm" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span>Completed</span>
+</span>
+</td>
+</tr>
+<!-- ROW 8: Ravi Kumar - Payment -->
+<tr class="hover:bg-surface-container-low/40 transition-colors group">
+<td class="py-3.5 px-4 font-label-md text-label-md text-on-surface-variant group-hover:text-primary">TXN-8935</td>
+<td class="py-3.5 px-4 whitespace-nowrap text-on-surface">
+<span class="font-medium">Oct 20, 2024</span>
+<span class="block font-body-sm text-body-sm text-on-surface-variant">06:15 PM</span>
+</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<div class="flex items-center gap-2.5">
+<div class="w-8 h-8 rounded-full bg-primary-fixed text-primary flex items-center justify-center font-label-sm text-label-sm font-bold">
+                  RK
+                </div>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface font-semibold">Ravi Kumar</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">+91 9876543210</span>
+</div>
+</div>
+</td>
+<td class="py-3.5 px-4 max-w-xs text-on-surface">
+<span class="truncate block">Cash Payment Received</span>
+</td>
+<td class="py-3.5 px-3 text-center whitespace-nowrap">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-label-sm text-label-sm font-semibold">
+                Payment
+              </span>
+</td>
+<td class="py-3.5 px-4 text-right whitespace-nowrap font-label-lg text-label-lg text-secondary font-bold">
+              -₹1,000
+            </td>
+<td class="py-3.5 px-4 text-right whitespace-nowrap font-label-md text-label-md text-on-surface font-semibold">
+              ₹1,000
+            </td>
+<td class="py-3.5 px-4 text-center whitespace-nowrap">
+<span class="inline-flex items-center gap-1 font-label-sm text-label-sm text-secondary font-medium">
+<span class="material-symbols-outlined text-sm" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span>Completed</span>
+</span>
+</td>
+</tr>
+<!-- ROW 9: Lakshmi Narayanan - Credit -->
+<tr class="hover:bg-surface-container-low/40 transition-colors group">
+<td class="py-3.5 px-4 font-label-md text-label-md text-on-surface-variant group-hover:text-primary">TXN-8934</td>
+<td class="py-3.5 px-4 whitespace-nowrap text-on-surface">
+<span class="font-medium">Oct 19, 2024</span>
+<span class="block font-body-sm text-body-sm text-on-surface-variant">08:30 PM</span>
+</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<div class="flex items-center gap-2.5">
+<div class="w-8 h-8 rounded-full bg-surface-container-high text-primary flex items-center justify-center font-label-sm text-label-sm font-bold">
+                  LN
+                </div>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface font-semibold">Lakshmi Narayanan</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">+91 9710023490</span>
+</div>
+</div>
+</td>
+<td class="py-3.5 px-4 max-w-xs text-on-surface">
+<span class="truncate block">Gold Winner Oil 5L Canister</span>
+</td>
+<td class="py-3.5 px-3 text-center whitespace-nowrap">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-tertiary-fixed/40 text-tertiary-container font-label-sm text-label-sm font-semibold">
+                Credit
+              </span>
+</td>
+<td class="py-3.5 px-4 text-right whitespace-nowrap font-label-lg text-label-lg text-on-tertiary-container font-bold">
+              +₹1,200
+            </td>
+<td class="py-3.5 px-4 text-right whitespace-nowrap font-label-md text-label-md text-on-surface font-semibold">
+              ₹1,200
+            </td>
+<td class="py-3.5 px-4 text-center whitespace-nowrap">
+<span class="inline-flex items-center gap-1 font-label-sm text-label-sm text-secondary font-medium">
+<span class="material-symbols-outlined text-sm" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span>Completed</span>
+</span>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<!-- TABLE FOOTER & PAGINATION -->
+<div class="px-4 py-3.5 bg-surface-container-low/60 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-on-surface-variant font-body-sm text-body-sm">
+<div class="flex items-center gap-1.5">
+<span>Showing</span>
+<span class="font-medium text-on-surface">1–9</span>
+<span>of</span>
+<span class="font-medium text-on-surface">240</span>
+<span>transactions</span>
+</div>
+<!-- Pagination Buttons -->
+<nav class="flex items-center gap-1 self-center sm:self-auto font-label-md text-label-md">
+<button class="px-2.5 py-1.5 rounded-lg bg-surface-container-lowest text-on-surface hover:bg-surface-container transition-colors disabled:opacity-40" disabled="" type="button">
+          Previous
+        </button>
+<button class="w-8 h-8 rounded-lg bg-primary text-on-primary font-bold flex items-center justify-center shadow-xs" type="button">
+          1
+        </button>
+<button class="w-8 h-8 rounded-lg bg-surface-container-lowest text-on-surface hover:bg-surface-container flex items-center justify-center transition-colors" type="button">
+          2
+        </button>
+<button class="w-8 h-8 rounded-lg bg-surface-container-lowest text-on-surface hover:bg-surface-container flex items-center justify-center transition-colors" type="button">
+          3
+        </button>
+<span class="px-1 text-on-surface-variant">...</span>
+<button class="w-8 h-8 rounded-lg bg-surface-container-lowest text-on-surface hover:bg-surface-container flex items-center justify-center transition-colors" type="button">
+          27
+        </button>
+<button class="px-2.5 py-1.5 rounded-lg bg-surface-container-lowest text-on-surface hover:bg-surface-container transition-colors" type="button">
+          Next
+        </button>
+</nav>
+</div>
+</section>
+<!-- QUICK VOICE ENTRY HERO BANNER / FLOATING CTA HELPER -->
+<aside class="flex flex-col sm:flex-row items-center justify-between p-space-md bg-gradient-to-r from-primary-container to-primary text-on-primary rounded-2xl shadow-md gap-space-md">
+<div class="flex items-center gap-space-md">
+<div class="w-12 h-12 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center shadow-sm">
+<span class="material-symbols-outlined text-2xl">mic</span>
+</div>
+<div class="flex flex-col">
+<span class="font-headline-sm text-headline-sm font-semibold tracking-tight text-on-primary">Quick Voice Credit Recording</span>
+<span class="font-body-md text-body-md text-on-primary-container">Say "Ravi Kumar 500 rupees credit" or "Priya 1000 rupees received" to add instant entries.</span>
+</div>
+</div>
+<button class="whitespace-nowrap px-4 py-2.5 rounded-xl bg-secondary-fixed text-on-secondary-fixed hover:bg-secondary-fixed-dim font-label-md text-label-md font-bold transition-all shadow-sm flex items-center gap-2" type="button">
+<span class="material-symbols-outlined text-base">mic</span>
+<span>Speak Entry</span>
+</button>
+</aside>
+</div>
+<script>
+  // Simple tab toggle behavior for Ledger Transaction filter
+  document.querySelectorAll('[data-path]').forEach(link => {
+    link.addEventListener('click', (e) => {
+      // Intentionally reserved for navigation routing
+    });
+  });
+</script></main>
+</div>
+</body></html>
