@@ -17,6 +17,10 @@ def create_app(test_config=None):
         app.config.update(test_config)
     os.makedirs(Path(app.config["DATABASE"]).parent, exist_ok=True)
 
+    from .db import initialize_database
+
+    initialize_database(app.config["DATABASE"])
+
     from .routes import api
 
     app.register_blueprint(api, url_prefix="/api")
