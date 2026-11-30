@@ -20,7 +20,10 @@ export function filterTransactions(transactions, filters) {
   const query = String(filters.search || "").trim().toLocaleLowerCase();
   return transactions.filter((transaction) => {
     const customerName = String(transaction.customerName || "");
-    const matchesSearch = !query || customerName.toLocaleLowerCase().includes(query);
+    const customerPhone = String(transaction.customerPhone || "");
+    const matchesSearch = !query
+      || customerName.toLocaleLowerCase().includes(query)
+      || customerPhone.toLocaleLowerCase().includes(query);
     const matchesType = filters.type === "all" || typeName(transaction.type) === filters.type;
     const customerKey = String(transaction.customerId || customerName);
     const matchesCustomer = filters.customer === "all" || customerKey === filters.customer;
@@ -61,9 +64,10 @@ export function buildTransactionsCsv(transactions) {
     "Status",
   ];
   const rows = transactions.map((transaction) => {
-    const amount = Number(transaction.amount);
-    const signedAmount = Number.isFinite(amount)
-      ? (typeName(transaction.type) === "payment" ? -Math.abs(amount) : Math.abs(amount))
+    const amount = String(transaction.amount ?? "").trim();
+    const validAmount = /^\d+(?:\.\d{1,2})?$/.test(amount);
+    const signedAmount = validAmount
+      ? `${typeName(transaction.type) === "payment" ? "-" : ""}${amount}`
       : "";
     return [
       transaction.id,

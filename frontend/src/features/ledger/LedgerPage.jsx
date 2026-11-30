@@ -8,6 +8,7 @@ import {
   filterTransactions,
   summarizeTransactions,
 } from "./ledgerData.js";
+import { getTransactionSummary, listTransactions } from "../customers/customerApi.js";
 
 const previewTransactions = [
   { id: "SAMPLE-001", date: "2026-10-24T11:42:00", customerId: "sample-ravi", customerName: "Ravi Kumar", type: "Credit", amount: 2000, notes: "Sample provisions purchase", status: "Sample" },
@@ -26,18 +27,36 @@ const emptyFilters = {
 };
 
 function formatCurrency(amount) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 2,
-  }).format(amount);
+  const raw = String(amount ?? "0").trim();
+  const negative = raw.startsWith("-");
+  const value = negative ? raw.slice(1) : raw;
+  const [whole = "0", fraction = ""] = value.split(".");
+  if (!/^\d+$/.test(whole) || (fraction && !/^\d+$/.test(fraction))) {
+    return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(Number(amount) || 0);
+  }
+  const groupedWhole = BigInt(whole || "0").toLocaleString("en-IN");
+  const trimmedFraction = fraction.slice(0, 2).replace(/0+$/, "");
+  return `${negative ? "−" : ""}₹${groupedWhole}${trimmedFraction ? `.${trimmedFraction.padEnd(2, "0")}` : ""}`;
 }
 
 function signedAmount(transaction) {
-  const amount = Number(transaction.amount);
-  if (!Number.isFinite(amount)) return "—";
+  if (!/^\d+(?:\.\d{1,2})?$/.test(String(transaction.amount))) return "—";
   const sign = String(transaction.type).toLowerCase() === "payment" ? "−" : "+";
-  return `${sign}${formatCurrency(Math.abs(amount))}`;
+  return `${sign}${formatCurrency(String(transaction.amount).replace(/^-/, ""))}`;
+}
+
+function mapTransaction(record) {
+  return {
+    id: record.id,
+    date: record.created_at,
+    customerId: String(record.customer_id),
+    customerName: record.customer_name,
+    customerPhone: record.customer_phone,
+    type: record.type,
+    amount: record.amount,
+    notes: record.notes,
+    status: "",
+  };
 }
 
 function formatDate(dateValue) {
@@ -63,31 +82,124 @@ function DetailField({ label, value }) {
   );
 }
 
-export default function LedgerPage({ transactionRecords = [] }) {
+export default function LedgerPage() {
   const [searchParams] = useSearchParams();
   const previewMode = searchParams.get("preview") === "1";
-  const realTransactions = Array.isArray(transactionRecords) ? transactionRecords : [];
-  const transactions = previewMode ? previewTransactions : realTransactions;
+  const [allTransactions, setAllTransactions] = useState([]);
+  const [loadState, setLoadState] = useState(previewMode ? "ready" : "loading");
+  const [loadError, setLoadError] = useState("");
+  const [summaryData, setSummaryData] = useState(null);
+  const [summaryState, setSummaryState] = useState(previewMode ? "ready" : "loading");
+  const [retryToken, setRetryToken] = useState(0);
   const [filters, setFilters] = useState(emptyFilters);
+  const [apiFilteredTransactions, setApiFilteredTransactions] = useState(null);
+  const [filterLoading, setFilterLoading] = useState(false);
+  const [filterError, setFilterError] = useState("");
   const [selectedTransaction, setSelectedTransaction] = useState(null);
+
+  useEffect(() => {
+    if (previewMode) {
+      setAllTransactions([]);
+      setSummaryData(null);
+      setLoadState("ready");
+      setSummaryState("ready");
+      setLoadError("");
+      return undefined;
+    }
+    const controller = new AbortController();
+    setLoadState("loading");
+    setSummaryState("loading");
+    setLoadError("");
+    listTransactions({ signal: controller.signal })
+      .then((records) => {
+        setAllTransactions(records.map(mapTransaction));
+        setLoadState("ready");
+      })
+      .catch((error) => {
+        if (error.name === "AbortError") return;
+        setLoadError(error.message || "Transactions could not be loaded.");
+        setLoadState("error");
+      });
+    getTransactionSummary({ signal: controller.signal })
+      .then((summary) => {
+        setSummaryData(summary);
+        setSummaryState("ready");
+      })
+      .catch((error) => {
+        if (error.name === "AbortError") return;
+        setSummaryState("error");
+      });
+    return () => controller.abort();
+  }, [previewMode, retryToken]);
+
+  useEffect(() => {
+    const hasApiFilters = Boolean(filters.search.trim())
+      || filters.type !== "all"
+      || filters.customer !== "all";
+    if (previewMode || !hasApiFilters) {
+      setApiFilteredTransactions(null);
+      setFilterError("");
+      setFilterLoading(false);
+      return undefined;
+    }
+    const controller = new AbortController();
+    setFilterLoading(true);
+    setFilterError("");
+    listTransactions({
+      search: filters.search,
+      type: filters.type,
+      customerId: filters.customer,
+      signal: controller.signal,
+    })
+      .then((records) => setApiFilteredTransactions(records.map(mapTransaction)))
+      .catch((error) => {
+        if (error.name === "AbortError") return;
+        setApiFilteredTransactions([]);
+        setFilterError(error.message || "Transactions could not be filtered.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setFilterLoading(false);
+      });
+    return () => controller.abort();
+  }, [filters.search, filters.type, filters.customer, previewMode]);
+
+  const transactions = previewMode
+    ? previewTransactions
+    : apiFilteredTransactions ?? allTransactions;
 
   const filteredTransactions = useMemo(
     () => filterTransactions(transactions, filters),
     [transactions, filters],
   );
-  const summary = useMemo(() => summarizeTransactions(transactions), [transactions]);
+  const summary = useMemo(() => {
+    if (previewMode) {
+      const previewSummary = summarizeTransactions(previewTransactions);
+      return {
+        totalCredit: String(previewSummary.totalCredit),
+        totalPayments: String(previewSummary.totalPayments),
+        outstanding: String(previewSummary.outstanding),
+      };
+    }
+    if (!summaryData) return null;
+    return {
+      totalCredit: summaryData.total_credit,
+      totalPayments: summaryData.total_payments,
+      outstanding: summaryData.total_outstanding_amount,
+    };
+  }, [previewMode, summaryData]);
   const customerOptions = useMemo(() => {
     const options = new Map();
-    transactions.forEach((transaction) => {
+    allTransactions.forEach((transaction) => {
       const name = String(transaction.customerName || "").trim();
       if (!name) return;
       const key = String(transaction.customerId || name);
       if (!options.has(key)) options.set(key, name);
     });
     return [...options.entries()];
-  }, [transactions]);
+  }, [allTransactions]);
 
-  const canExport = canExportTransactions(filteredTransactions, previewMode);
+  const canExport = canExportTransactions(filteredTransactions, previewMode)
+    && loadState === "ready" && !filterLoading && !filterError;
 
   useEffect(() => {
     if (!selectedTransaction) return undefined;
@@ -138,7 +250,7 @@ export default function LedgerPage({ transactionRecords = [] }) {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">Credit Ledger</h1>
-            {!previewMode && <Badge>Transaction data unavailable</Badge>}
+            {!previewMode && <Badge>{loadState === "loading" ? "Loading transactions" : loadState === "error" ? "Connection issue" : "Live transaction data"}</Badge>}
             {previewMode && <Badge tone="credit">Design preview</Badge>}
           </div>
           <p className="mt-1.5 max-w-2xl text-sm leading-6 text-slate-600">
@@ -156,7 +268,7 @@ export default function LedgerPage({ transactionRecords = [] }) {
           </Button>
           {!canExport && (
             <p className="text-xs leading-5 text-slate-600">
-              {previewMode ? "Export is disabled for sample preview data." : "CSV export will be available when transaction records are connected."}
+              {previewMode ? "Export is disabled for sample preview data." : loadState === "loading" || filterLoading ? "Transactions are loading." : loadState === "error" || filterError ? "Export is unavailable while transaction data cannot be loaded." : "Export is available when matching transaction records exist."}
             </p>
           )}
         </div>
@@ -165,18 +277,18 @@ export default function LedgerPage({ transactionRecords = [] }) {
       <section aria-label="Ledger summary" className="grid gap-4 sm:grid-cols-3">
         <Card className="flex min-w-0 flex-col gap-2 p-5">
           <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-600">Total credit</h2>
-          <p className="text-2xl font-bold tabular-nums text-ink">{hasRecords ? formatCurrency(summary.totalCredit) : "—"}</p>
-          <p className="text-xs text-slate-600">{hasRecords ? `${transactions.length} available transactions` : "Unavailable until transaction data is connected"}</p>
+          <p className="text-2xl font-bold tabular-nums text-ink">{summaryState === "ready" && summary ? formatCurrency(summary.totalCredit) : "—"}</p>
+          <p className="text-xs text-slate-600">{summaryState === "loading" ? "Loading totals" : summaryState === "error" ? "Totals could not be loaded" : `${allTransactions.length} available transactions`}</p>
         </Card>
         <Card className="flex min-w-0 flex-col gap-2 border-green-200 bg-green-50/50 p-5">
           <h2 className="text-xs font-semibold uppercase tracking-wide text-primary">Total payments</h2>
-          <p className="text-2xl font-bold tabular-nums text-primary">{hasRecords ? formatCurrency(summary.totalPayments) : "—"}</p>
-          <p className="text-xs text-slate-600">{hasRecords ? "Payments received" : "Unavailable until transaction data is connected"}</p>
+          <p className="text-2xl font-bold tabular-nums text-primary">{summaryState === "ready" && summary ? formatCurrency(summary.totalPayments) : "—"}</p>
+          <p className="text-xs text-slate-600">{summaryState === "ready" ? "Payments received" : summaryState === "loading" ? "Loading totals" : "Totals could not be loaded"}</p>
         </Card>
         <Card className="flex min-w-0 flex-col gap-2 border-amber-200 bg-amber-50/60 p-5">
           <h2 className="text-xs font-semibold uppercase tracking-wide text-amber-900">Outstanding balance</h2>
-          <p className="text-2xl font-bold tabular-nums text-amber-900">{hasRecords ? formatCurrency(summary.outstanding) : "—"}</p>
-          <p className="text-xs text-slate-600">{hasRecords ? "Credit less payments" : "Unavailable until transaction data is connected"}</p>
+          <p className="text-2xl font-bold tabular-nums text-amber-900">{summaryState === "ready" && summary ? formatCurrency(summary.outstanding) : "—"}</p>
+          <p className="text-xs text-slate-600">{summaryState === "ready" ? "Credit less payments" : summaryState === "loading" ? "Loading totals" : "Totals could not be loaded"}</p>
         </Card>
       </section>
 
@@ -241,7 +353,7 @@ export default function LedgerPage({ transactionRecords = [] }) {
         </div>
         <div className="mt-3 flex flex-col gap-2 border-t border-line pt-3 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-xs text-slate-600" aria-live="polite">
-            {hasRecords ? `${filteredTransactions.length} matching ${filteredTransactions.length === 1 ? "transaction" : "transactions"}` : "No transaction records are connected."}
+            {loadState === "loading" ? "Loading transaction records…" : loadState === "error" ? "Transaction records could not be loaded." : filterLoading ? "Applying filters…" : filterError ? "The filtered transaction request failed." : `${filteredTransactions.length} matching ${filteredTransactions.length === 1 ? "transaction" : "transactions"}`}
           </p>
           <Button variant="ghost" onClick={clearFilters} disabled={!filtersActive} className="w-full sm:w-auto disabled:cursor-not-allowed disabled:opacity-50">
             Clear filters
@@ -267,7 +379,19 @@ export default function LedgerPage({ transactionRecords = [] }) {
               </tr>
             </thead>
             <tbody className="divide-y divide-line text-sm">
-              {filteredTransactions.map((transaction) => (
+              {loadState === "error" ? (
+                <tr><td colSpan="7" className="px-5 py-12 text-center">
+                  <p className="text-sm text-red-800" role="alert">{loadError}</p>
+                  <Button variant="ghost" onClick={() => setRetryToken((token) => token + 1)} className="mt-3">Retry</Button>
+                </td></tr>
+              ) : filterError ? (
+                <tr><td colSpan="7" className="px-5 py-12 text-center">
+                  <p className="text-sm text-red-800" role="alert">{filterError}</p>
+                  <Button variant="ghost" onClick={() => setRetryToken((token) => token + 1)} className="mt-3">Retry</Button>
+                </td></tr>
+              ) : loadState === "loading" || filterLoading ? (
+                <tr><td colSpan="7" className="px-5 py-12 text-center text-sm text-slate-600" role="status">Loading transactions…</td></tr>
+              ) : filteredTransactions.map((transaction) => (
                 <tr key={transaction.id} className="transition-colors hover:bg-cream/60">
                   <td className="whitespace-nowrap px-4 py-4 text-slate-700">{formatDate(transaction.date)}</td>
                   <td className="max-w-56 px-4 py-4 font-semibold text-ink">
@@ -292,7 +416,7 @@ export default function LedgerPage({ transactionRecords = [] }) {
                   </td>
                 </tr>
               ))}
-              {filteredTransactions.length === 0 && (
+              {loadState === "ready" && !filterLoading && !filterError && filteredTransactions.length === 0 && (
                 <tr>
                   <td colSpan="7" className="px-5 py-12 text-center">
                     <div className="mx-auto flex max-w-lg flex-col items-center">
@@ -303,7 +427,7 @@ export default function LedgerPage({ transactionRecords = [] }) {
                       <p className="mt-1.5 text-sm leading-6 text-slate-600">
                         {hasRecords
                           ? "Adjust or clear your filters to see more transactions."
-                          : "Transaction records and financial totals will appear here after backend integration. No transactions are available yet."}
+                          : "No transaction records are available yet."}
                       </p>
                     </div>
                   </td>

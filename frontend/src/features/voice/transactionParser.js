@@ -1,10 +1,14 @@
-const number = "(?:₹\\s*|rs\\.?\\s*)?([0-9][0-9,]*(?:\\.[0-9]{1,2})?)(?:\\s*(?:rupees?|rs\\.?))?";
+const number = "(?:\\u20b9\\s*|rs\\.?\\s*)?((?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\\.[0-9]{1,2})?)(?:\\s*(?:rupees?|rs\\.?))?";
 const customer = "([A-Za-z][A-Za-z.'-]*(?:\\s+[A-Za-z][A-Za-z.'-]*)*)";
 const transactionTypes = "(credit|paid|payment)";
 
 function normalizeAmount(value) {
-  const parsed = Number(value.replace(/,/g, ""));
-  return Number.isFinite(parsed) ? String(parsed) : "";
+  const normalized = value.replace(/,/g, "").trim();
+  if (!/^\d+(?:\.\d{1,2})?$/.test(normalized)) return "";
+  const [whole, fraction] = normalized.split(".");
+  const cleanWhole = whole.replace(/^0+(?=\d)/, "");
+  const amount = fraction === undefined ? cleanWhole : cleanWhole + "." + fraction;
+  return /^0(?:\.0{1,2})?$/.test(amount) ? "" : amount;
 }
 
 function typeFor(word) {
@@ -14,7 +18,7 @@ function typeFor(word) {
 }
 
 function result(customerName = "", amount = "", type = "") {
-  const fields = { customerName: customerName.trim(), amount, type };
+  const fields = { customerName: customerName.trim(), customerId: "", amount, type, notes: "" };
   const missing = [
     !fields.customerName && "customer name",
     !fields.amount && "amount",

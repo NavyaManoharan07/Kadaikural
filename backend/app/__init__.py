@@ -1,7 +1,7 @@
 import os
 from pathlib import Path
 
-from flask import Flask
+from flask import Flask, jsonify, request
 
 
 def create_app(test_config=None):
@@ -24,4 +24,13 @@ def create_app(test_config=None):
     from .routes import api
 
     app.register_blueprint(api, url_prefix="/api")
+
+    @app.errorhandler(404)
+    def handle_not_found(error):
+        if request.path.startswith("/api/"):
+            return jsonify(
+                error={"code": "not_found", "message": "API endpoint not found."}
+            ), 404
+        return error.get_response()
+
     return app

@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Badge, Button, Card } from "../../components/ui/UI.jsx";
+import {
+  createCustomerTransaction,
+  getCustomer,
+  listCustomerTransactions,
+  listCustomers,
+} from "../customers/customerApi.js";
 import { parseTransactionTranscript } from "./transactionParser.js";
 
 const languages = [
@@ -8,7 +14,7 @@ const languages = [
   { value: "tanglish", label: "Tanglish", nativeLabel: "English · best-effort" },
 ];
 
-const emptyDraft = { customerName: "", amount: "", type: "" };
+const emptyDraft = { customerName: "", customerId: "", amount: "", type: "", notes: "" };
 
 function getRecognitionConstructor() {
   if (typeof window === "undefined") return null;
@@ -38,11 +44,22 @@ function formatCurrency(value) {
 function getValidationErrors(draft) {
   const errors = {};
   if (!draft.customerName.trim()) errors.customerName = "Enter the customer name.";
-  if (!draft.amount.trim() || !Number.isFinite(Number(draft.amount)) || Number(draft.amount) <= 0) {
-    errors.amount = "Enter an amount greater than zero.";
+  if (!/^\d+(?:\.\d{1,2})?$/.test(draft.amount.trim()) || !amountIsPositive(draft.amount)) {
+    errors.amount = "Enter an amount greater than zero with no more than two decimal places.";
   }
   if (draft.type !== "credit" && draft.type !== "payment") errors.type = "Choose credit or payment.";
   return errors;
+}
+
+function amountIsPositive(value) {
+  const amount = String(value || "").trim();
+  if (!/^\d+(?:\.\d{1,2})?$/.test(amount)) return false;
+  const [whole, fraction = ""] = amount.split(".");
+  return BigInt(whole) > 0n || BigInt((fraction + "00").slice(0, 2)) > 0n;
+}
+
+function normalizeCustomerName(value) {
+  return String(value || "").trim().replace(/\s+/g, " ").toLocaleLowerCase();
 }
 
 function statusCopy(status) {
@@ -68,9 +85,18 @@ export default function VoicePage() {
   ));
   const [errorMessage, setErrorMessage] = useState("");
   const [reviewStage, setReviewStage] = useState("edit");
-  const [reviewAcknowledged, setReviewAcknowledged] = useState(false);
   const [validationErrors, setValidationErrors] = useState({});
   const [validationMessage, setValidationMessage] = useState("");
+  const [lookupState, setLookupState] = useState("idle");
+  const [lookupCandidates, setLookupCandidates] = useState([]);
+  const [lookupError, setLookupError] = useState("");
+  const [selectedCustomer, setSelectedCustomer] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [submissionError, setSubmissionError] = useState("");
+  const [submissionMessage, setSubmissionMessage] = useState("");
+  const [refreshError, setRefreshError] = useState("");
+  const [savedCustomer, setSavedCustomer] = useState(null);
+  const [savedTransactions, setSavedTransactions] = useState([]);
   const recognitionRef = useRef(null);
   const recognitionLiveRef = useRef(false);
   const captureBaseRef = useRef("");
@@ -79,12 +105,26 @@ export default function VoicePage() {
   const customerInputRef = useRef(null);
   const amountInputRef = useRef(null);
   const typeInputRef = useRef(null);
+  const submittingRef = useRef(false);
+  const idempotencyKeyRef = useRef(null);
 
   const resetReview = () => {
     setReviewStage("edit");
-    setReviewAcknowledged(false);
     setValidationErrors({});
     setValidationMessage("");
+    setSubmissionError("");
+    setSubmissionMessage("");
+    setRefreshError("");
+    setSavedCustomer(null);
+    setSavedTransactions([]);
+    idempotencyKeyRef.current = null;
+  };
+
+  const clearCustomerMatch = () => {
+    setLookupState("idle");
+    setLookupCandidates([]);
+    setLookupError("");
+    setSelectedCustomer(null);
   };
 
   const stopRecognition = (message = "Recording stopped. Review or edit the transcript.") => {
@@ -170,6 +210,7 @@ export default function VoicePage() {
           const combined = [captureBaseRef.current, speech].filter(Boolean).join(" ");
           setTranscript(combined);
           setDraft(parseTransactionTranscript(combined));
+          clearCustomerMatch();
           resetReview();
         }
       };
@@ -227,17 +268,37 @@ export default function VoicePage() {
     }
     setTranscript(value);
     setDraft(parseTransactionTranscript(value));
+    clearCustomerMatch();
     setErrorMessage("");
     resetReview();
   };
 
   const updateDraft = (field, value) => {
-    setDraft((current) => ({ ...current, [field]: value }));
+    setDraft((current) => ({
+      ...current,
+      [field]: value,
+      ...(field === "customerName" ? { customerId: "" } : {}),
+    }));
+    if (field === "customerName") clearCustomerMatch();
     setErrorMessage("");
     resetReview();
   };
 
-  const beginReview = () => {
+  const selectCustomerForReview = (customer) => {
+    setSelectedCustomer(customer);
+    setDraft((current) => ({
+      ...current,
+      customerId: String(customer.id),
+      customerName: customer.name,
+    }));
+    setLookupCandidates([]);
+    setLookupError("");
+    setLookupState("selected");
+    setSubmissionError("");
+    setReviewStage("review");
+  };
+
+  const beginReview = async () => {
     const errors = getValidationErrors(draft);
     setValidationErrors(errors);
     if (Object.keys(errors).length) {
@@ -248,19 +309,95 @@ export default function VoicePage() {
       return;
     }
     setValidationMessage("");
-    setReviewStage("review");
-    setReviewAcknowledged(false);
+    setLookupError("");
+    setSubmissionError("");
+    if (selectedCustomer && String(selectedCustomer.id) === String(draft.customerId)) {
+      setReviewStage("review");
+      return;
+    }
+
+    setLookupState("loading");
+    setLookupCandidates([]);
+    try {
+      const response = await listCustomers({ search: draft.customerName.trim() });
+      const matches = response.customers || [];
+      const normalizedQuery = normalizeCustomerName(draft.customerName);
+      const exactMatches = matches.filter((customer) => normalizeCustomerName(customer.name) === normalizedQuery);
+      if (exactMatches.length === 1) {
+        selectCustomerForReview(exactMatches[0]);
+      } else if (matches.length > 0) {
+        setLookupCandidates(exactMatches.length > 0 ? exactMatches : matches);
+        setLookupState("choosing");
+        setLookupError(exactMatches.length > 1
+          ? "More than one customer has this name. Select the correct customer."
+          : "Select the intended customer from the matching results before reviewing.");
+      } else {
+        setLookupState("error");
+        setLookupError("No customer matched this name. Correct the name or choose a customer from the directory.");
+      }
+    } catch (error) {
+      if (error.name === "AbortError") return;
+      setLookupState("error");
+      setLookupError(error.message || "Customer lookup failed. Try again before reviewing.");
+    }
   };
 
   const backToEdit = () => {
     setReviewStage("edit");
-    setReviewAcknowledged(false);
+    setSubmissionError("");
+  };
+
+  const saveTransaction = async () => {
+    if (submittingRef.current || reviewStage !== "review" || !selectedCustomer) return;
+    const errors = getValidationErrors(draft);
+    if (Object.keys(errors).length) {
+      setValidationErrors(errors);
+      setReviewStage("edit");
+      setValidationMessage("Correct the transaction details before confirming.");
+      return;
+    }
+
+    submittingRef.current = true;
+    setSubmitting(true);
+    setSubmissionError("");
+    setRefreshError("");
+    if (!idempotencyKeyRef.current) {
+      idempotencyKeyRef.current = globalThis.crypto?.randomUUID?.()
+        || "voice-" + Date.now() + "-" + Math.random().toString(36).slice(2);
+    }
+
+    try {
+      await createCustomerTransaction(
+        selectedCustomer.id,
+        { type: draft.type, amount: draft.amount.trim(), notes: draft.notes.trim() },
+        { idempotencyKey: idempotencyKeyRef.current },
+      );
+      setSubmissionMessage("Transaction recorded successfully.");
+      setReviewStage("saved");
+      idempotencyKeyRef.current = null;
+      try {
+        const [customer, history] = await Promise.all([
+          getCustomer(selectedCustomer.id),
+          listCustomerTransactions(selectedCustomer.id),
+        ]);
+        setSavedCustomer(customer);
+        setSavedTransactions(history);
+      } catch (error) {
+        setRefreshError("The transaction was recorded, but refreshed account information could not be loaded.");
+      }
+    } catch (error) {
+      const fieldMessage = error.fields?.amount || Object.values(error.fields || {}).filter(Boolean).join(" ");
+      setSubmissionError(fieldMessage
+        ? "Please correct the transaction details. " + fieldMessage
+        : error.message || "The transaction could not be recorded.");
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
   };
 
   const listening = recognitionState === "listening";
-  const amountIsValid = draft.amount.trim() !== ""
-    && Number.isFinite(Number(draft.amount))
-    && Number(draft.amount) > 0;
+  const amountIsValid = amountIsPositive(draft.amount);
   const showWaveform = listening;
   const languageLabel = languages.find((item) => item.value === language)?.label || "Tanglish";
 
@@ -449,6 +586,27 @@ export default function VoicePage() {
               {validationErrors.customerName && (
                 <p id="customer-name-error" className="mt-1 text-sm font-medium text-red-800">{validationErrors.customerName}</p>
               )}
+              {lookupError && <p className="mt-1 text-sm font-medium text-red-800" role="alert">{lookupError}</p>}
+              {lookupState === "choosing" && (
+                <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3" role="group" aria-label="Matching customers">
+                  <p className="text-sm font-semibold text-amber-950">Choose the intended customer</p>
+                  <ul className="mt-2 space-y-2">
+                    {lookupCandidates.map((customer) => (
+                      <li key={customer.id}>
+                        <button
+                          type="button"
+                          onClick={() => selectCustomerForReview(customer)}
+                          className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg border border-amber-200 bg-white px-3 py-2 text-left text-sm hover:bg-amber-50 focus-visible:outline-primary"
+                        >
+                          <span className="font-semibold text-ink">{customer.name}</span>
+                          <span className="shrink-0 text-slate-600">{customer.phone}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {selectedCustomer && <p className="mt-2 text-sm font-medium text-primary" role="status">Selected: {selectedCustomer.name} · {selectedCustomer.phone}</p>}
             </div>
 
             <div>
@@ -515,6 +673,19 @@ export default function VoicePage() {
               )}
             </fieldset>
 
+            <div>
+              <label htmlFor="transaction-notes" className="mb-1.5 block text-sm font-semibold text-slate-800">Notes (optional)</label>
+              <textarea
+                id="transaction-notes"
+                value={draft.notes}
+                onChange={(event) => updateDraft("notes", event.target.value)}
+                rows={2}
+                maxLength={1000}
+                placeholder="Add a note for this transaction"
+                className="w-full resize-y rounded-lg border border-line bg-white px-3.5 py-3 text-sm leading-6 text-ink placeholder:text-slate-500 focus:border-primary focus:outline-none focus:ring-2 focus:ring-green-200"
+              />
+            </div>
+
             <div className="flex items-center justify-between border-t border-line pt-3 text-sm">
               <span className="font-medium text-slate-600">Amount to review</span>
               <span className="font-bold tabular-nums text-primary">
@@ -530,14 +701,15 @@ export default function VoicePage() {
           <div>
             <h2 className="text-lg font-semibold">Review before anything is recorded</h2>
             <p className="mt-1 max-w-2xl text-sm leading-6 text-green-100">
-              This page creates an editable draft only. It never saves a transaction; backend persistence is not connected.
+              Nothing is saved automatically. After you confirm the customer, amount and transaction type, the server will record it.
             </p>
           </div>
           <Button
             onClick={beginReview}
+            disabled={lookupState === "loading" || submitting}
             className="w-full shrink-0 bg-secondary text-primary hover:bg-green-300 md:w-auto"
           >
-            Review draft
+            {lookupState === "loading" ? "Finding customer…" : "Find customer & review"}
           </Button>
         </div>
         {validationMessage && (
@@ -551,42 +723,83 @@ export default function VoicePage() {
         <Card className="p-5 sm:p-6">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
             <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-primary">Second step · Draft review</p>
-              <h2 className="mt-2 text-xl font-bold text-ink">Is this draft correct?</h2>
+              <p className="text-xs font-bold uppercase tracking-wider text-primary">Confirmation required</p>
+              <h2 className="mt-2 text-xl font-bold text-ink">Confirm this transaction</h2>
               <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-700">
-                This is your review acknowledgement only. Nothing will be saved or sent.
+                Check the customer and transaction details. Nothing is recorded until you confirm below.
               </p>
             </div>
             <Badge tone={draft.type === "credit" ? "credit" : "success"}>
-              {draft.type === "credit" ? "Credit · Udhaar" : "Payment · Received"}
+              {draft.type === "credit" ? "Credit" : "Payment"}
             </Badge>
           </div>
 
-          <dl className="mt-5 grid gap-3 rounded-xl border border-line bg-cream p-4 sm:grid-cols-3">
+          <dl className="mt-5 grid gap-3 rounded-xl border border-line bg-cream p-4 sm:grid-cols-2 lg:grid-cols-3">
             <div>
               <dt className="text-xs font-semibold uppercase tracking-wide text-slate-600">Customer</dt>
-              <dd className="mt-1 break-words font-semibold text-ink">{draft.customerName.trim()}</dd>
+              <dd className="mt-1 break-words font-semibold text-ink">{selectedCustomer?.name || draft.customerName.trim()}</dd>
+              <dd className="mt-1 text-sm text-slate-600">{selectedCustomer?.phone}</dd>
             </div>
             <div>
               <dt className="text-xs font-semibold uppercase tracking-wide text-slate-600">Amount</dt>
-              <dd className="mt-1 font-bold tabular-nums text-primary">₹{formatCurrency(draft.amount)}</dd>
+              <dd className="mt-1 font-bold tabular-nums text-primary">{"\u20b9"}{formatCurrency(draft.amount)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-semibold uppercase tracking-wide text-slate-600">Transaction type</dt>
+              <dd className="mt-1 font-semibold text-ink">{draft.type === "credit" ? "Credit" : "Payment"}</dd>
             </div>
             <div>
               <dt className="text-xs font-semibold uppercase tracking-wide text-slate-600">Recognition language</dt>
               <dd className="mt-1 font-semibold text-ink">{languageLabel}</dd>
             </div>
+            {draft.notes.trim() && <div className="sm:col-span-2 lg:col-span-3"><dt className="text-xs font-semibold uppercase tracking-wide text-slate-600">Notes</dt><dd className="mt-1 break-words text-ink">{draft.notes.trim()}</dd></div>}
           </dl>
 
-          <div className="mt-5 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-            <Button variant="ghost" onClick={backToEdit}>Edit details</Button>
-            <Button onClick={() => setReviewAcknowledged(true)}>Acknowledge draft</Button>
-          </div>
+          {submissionError && <p className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm leading-6 text-red-900" role="alert">{submissionError}</p>}
 
-          {reviewAcknowledged && (
-            <p className="mt-4 rounded-xl border border-green-300 bg-green-50 p-4 text-sm font-semibold leading-6 text-green-950" role="status" aria-live="polite">
-              Draft acknowledged for this page session only. It was not saved; backend persistence is not connected.
-            </p>
+          <div className="mt-5 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            <Button variant="ghost" onClick={backToEdit} disabled={submitting}>Edit details</Button>
+            <Button onClick={saveTransaction} disabled={submitting} aria-busy={submitting}>
+              {submitting ? "Recording..." : "Confirm and record transaction"}
+            </Button>
+          </div>
+        </Card>
+      )}
+
+      {reviewStage === "saved" && (
+        <Card className="border-green-200 bg-green-50/50 p-5 sm:p-6">
+          <p className="text-xs font-bold uppercase tracking-wider text-primary">Confirmed by server</p>
+          <h2 className="mt-2 text-xl font-bold text-ink">Transaction recorded</h2>
+          <p className="mt-2 text-sm leading-6 text-green-950" role="status" aria-live="polite">{submissionMessage}</p>
+          {savedCustomer && <p className="mt-3 text-sm font-semibold text-ink">Current outstanding balance: {"\u20b9"}{formatCurrency(savedCustomer.outstanding_balance)}</p>}
+          {refreshError && <p className="mt-3 text-sm text-amber-900" role="status">{refreshError}</p>}
+          {savedTransactions.length > 0 && (
+            <div className="mt-4 border-t border-green-200 pt-3">
+              <h3 className="text-sm font-semibold text-ink">Latest customer activity</h3>
+              <ul className="mt-2 space-y-1 text-sm text-slate-700">
+                {savedTransactions.slice(0, 3).map((transaction) => (
+                  <li key={transaction.id}>{transaction.type === "payment" ? "Payment" : "Credit"} - {"\u20b9"}{formatCurrency(transaction.amount)}{transaction.notes ? " - " + transaction.notes : ""}</li>
+                ))}
+              </ul>
+            </div>
           )}
+          <Button
+            className="mt-5"
+            onClick={() => {
+              setTranscript("");
+              setDraft(emptyDraft);
+              setSelectedCustomer(null);
+              setLookupState("idle");
+              setLookupCandidates([]);
+              setLookupError("");
+              setReviewStage("edit");
+              setSubmissionMessage("");
+              setSavedCustomer(null);
+              setSavedTransactions([]);
+            }}
+          >
+            Start another transaction
+          </Button>
         </Card>
       )}
 

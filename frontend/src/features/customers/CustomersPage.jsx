@@ -1,6 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { Link } from "react-router-dom";
 import { Badge, Button, Card } from "../../components/ui/UI.jsx";
+import {
+  createCustomer,
+  CustomerApiError,
+  getTransactionSummary,
+  listCustomers,
+  listTransactions,
+  updateCustomer,
+} from "./customerApi.js";
 
 const emptyCustomerForm = { name: "", phone: "" };
 
@@ -23,12 +32,36 @@ function getFormErrors(form) {
   return errors;
 }
 
-function formatCurrency(amount) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 0,
-  }).format(amount);
+function amountInCents(value) {
+  const match = String(value ?? "").trim().match(/^(-?)(\d+)(?:\.(\d{1,2}))?$/);
+  if (!match) return null;
+  const cents = BigInt(match[2]) * 100n + BigInt((match[3] || "").padEnd(2, "0") || "0");
+  return match[1] ? -cents : cents;
+}
+
+function formatCurrency(value) {
+  const cents = amountInCents(value);
+  if (cents === null) return "Unavailable";
+  const negative = cents < 0n;
+  const absolute = negative ? -cents : cents;
+  const whole = (absolute / 100n).toLocaleString("en-IN");
+  const fraction = String(absolute % 100n).padStart(2, "0");
+  return (negative ? "\u2212" : "") + "\u20b9" + whole + "." + fraction;
+}
+
+function formatTransactionDate(value) {
+  if (!value) return "Date unavailable";
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "Date unavailable";
+  return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(date);
+}
+
+function hasSummaryFields(summary) {
+  return Boolean(summary)
+    && amountInCents(summary.total_outstanding_amount) !== null
+    && [summary.total_customers, summary.customers_with_outstanding_balances, summary.settled_accounts]
+      .every((value) => value !== null && value !== undefined
+        && Number.isSafeInteger(Number(value)) && Number(value) >= 0);
 }
 
 function InfoMessage({ children, className = "" }) {
@@ -66,51 +99,92 @@ function InfoMessage({ children, className = "" }) {
   );
 }
 
-export default function CustomersPage({ customerRecords = [] }) {
-  // Customer records will be supplied by the customer API in a later integration stage.
-  const customers = customerRecords;
+export default function CustomersPage() {
+  const [customers, setCustomers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [listError, setListError] = useState("");
+  const [refreshToken, setRefreshToken] = useState(0);
+  const [summary, setSummary] = useState(null);
+  const [summaryLoading, setSummaryLoading] = useState(true);
+  const [summaryError, setSummaryError] = useState("");
+  const [latestTransactionByCustomer, setLatestTransactionByCustomer] = useState({});
+  const [transactionsLoading, setTransactionsLoading] = useState(true);
+  const [transactionsError, setTransactionsError] = useState("");
   const [search, setSearch] = useState("");
-  const [balanceFilter, setBalanceFilter] = useState("all");
   const [sortBy, setSortBy] = useState("name");
+  const [balanceFilter, setBalanceFilter] = useState("all");
   const [modalOpen, setModalOpen] = useState(false);
+  const [formMode, setFormMode] = useState("create");
+  const [editingId, setEditingId] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+  const [statusMessage, setStatusMessage] = useState("");
   const [form, setForm] = useState(emptyCustomerForm);
   const [formErrors, setFormErrors] = useState({});
   const [draft, setDraft] = useState(null);
-  const [draftAcknowledged, setDraftAcknowledged] = useState(false);
   const nameInputRef = useRef(null);
   const returnFocusRef = useRef(null);
 
-  const filteredCustomers = useMemo(() => {
-    const query = search.trim().toLocaleLowerCase();
-    const phoneQuery = query.replace(/\D/g, "");
-    return customers
-      .filter((customer) => {
-        const matchesQuery = !query
-          || customer.name.toLocaleLowerCase().includes(query)
-          || (phoneQuery.length > 0 && customer.phone.replace(/\D/g, "").includes(phoneQuery));
-        const hasOutstanding = Number(customer.outstandingBalance) > 0;
-        const matchesBalance = balanceFilter === "all"
-          || (balanceFilter === "outstanding" && hasOutstanding)
-          || (balanceFilter === "settled" && !hasOutstanding);
-        return matchesQuery && matchesBalance;
-      })
-      .sort((first, second) => {
-        if (sortBy === "balance-desc") {
-          return Number(second.outstandingBalance) - Number(first.outstandingBalance);
-        }
-        if (sortBy === "recent") {
-          return new Date(second.lastTransactionAt || 0) - new Date(first.lastTransactionAt || 0);
-        }
-        return first.name.localeCompare(second.name);
-      });
-  }, [customers, search, balanceFilter, sortBy]);
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setCustomers([]);
+    setListError("");
+    listCustomers({
+      search,
+      sort: sortBy === "recent" ? "created_desc" : "name_asc",
+      signal: controller.signal,
+    }).then(({ customers: records }) => {
+      setCustomers(records);
+    }).catch((error) => {
+      if (error.name !== "AbortError") {
+        setListError(error.message || "Customer records could not be loaded.");
+      }
+    }).finally(() => {
+      if (!controller.signal.aborted) setLoading(false);
+    });
+    return () => controller.abort();
+  }, [search, sortBy, refreshToken]);
 
-  const summary = useMemo(() => ({
-    total: customers.length,
-    outstanding: customers.filter((customer) => Number(customer.outstandingBalance) > 0).length,
-    settled: customers.filter((customer) => Number(customer.outstandingBalance) <= 0).length,
-    outstandingAmount: customers.reduce((total, customer) => total + Number(customer.outstandingBalance || 0), 0),
-  }), [customers]);
+  useEffect(() => {
+    const controller = new AbortController();
+    setSummaryLoading(true);
+    setTransactionsLoading(true);
+    setSummaryError("");
+    setTransactionsError("");
+    setLatestTransactionByCustomer({});
+    getTransactionSummary({ signal: controller.signal })
+      .then((data) => {
+        if (!hasSummaryFields(data)) throw new Error("The customer summary response is missing required fields.");
+        setSummary(data);
+      })
+      .catch((error) => {
+        if (error.name === "AbortError") return;
+        setSummary(null);
+        setSummaryError(error.message || "Customer summary could not be loaded.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setSummaryLoading(false);
+      });
+    listTransactions({ signal: controller.signal })
+      .then((records) => {
+        const latest = {};
+        records.forEach((transaction) => {
+          const customerId = String(transaction.customer_id);
+          if (!latest[customerId]) latest[customerId] = transaction.created_at;
+        });
+        setLatestTransactionByCustomer(latest);
+      })
+      .catch((error) => {
+        if (error.name === "AbortError") return;
+        setLatestTransactionByCustomer({});
+        setTransactionsError(error.message || "Transaction dates could not be loaded.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setTransactionsLoading(false);
+      });
+    return () => controller.abort();
+  }, [refreshToken]);
 
   useEffect(() => {
     if (!modalOpen) return undefined;
@@ -127,16 +201,20 @@ export default function CustomersPage({ customerRecords = [] }) {
     };
   }, [modalOpen]);
 
-  function openModal() {
+  function openModal(customer = null) {
     returnFocusRef.current = document.activeElement;
-    setForm(emptyCustomerForm);
+    setFormMode(customer ? "edit" : "create");
+    setEditingId(customer?.id ?? null);
+    setForm(customer ? { name: customer.name, phone: customer.phone } : emptyCustomerForm);
     setFormErrors({});
+    setSubmitError("");
+    setStatusMessage("");
     setDraft(null);
-    setDraftAcknowledged(false);
     setModalOpen(true);
   }
 
   function closeModal() {
+    if (submitting) return;
     setModalOpen(false);
     setTimeout(() => returnFocusRef.current?.focus(), 0);
   }
@@ -144,6 +222,7 @@ export default function CustomersPage({ customerRecords = [] }) {
   function updateForm(field, value) {
     setForm((current) => ({ ...current, [field]: value }));
     setFormErrors((current) => ({ ...current, [field]: "" }));
+    setSubmitError("");
   }
 
   function prepareDraft(event) {
@@ -160,11 +239,54 @@ export default function CustomersPage({ customerRecords = [] }) {
       name: form.name.trim(),
       phone: phone.startsWith("+91") ? phone : `+91 ${phone}`,
     });
-    setDraftAcknowledged(false);
   }
 
-  const noCustomers = customers.length === 0;
-  const noMatches = !noCustomers && filteredCustomers.length === 0;
+  async function saveCustomer() {
+    if (submitting || !draft) return;
+    setSubmitting(true);
+    setSubmitError("");
+    try {
+      if (formMode === "edit") {
+        await updateCustomer(editingId, draft);
+        setStatusMessage("Customer details updated successfully.");
+      } else {
+        await createCustomer(draft);
+        setStatusMessage("Customer added successfully.");
+      }
+      setModalOpen(false);
+      setDraft(null);
+      setRefreshToken((token) => token + 1);
+    } catch (error) {
+      if (error instanceof CustomerApiError && Object.keys(error.fields).length) {
+        setFormErrors((current) => ({ ...current, ...error.fields }));
+      }
+      setSubmitError(error.message || "The customer could not be saved.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const balanceDataReady = !loading && !listError && (
+    customers.length > 0
+      ? customers.every((customer) => amountInCents(customer.outstanding_balance) !== null
+        && Number.isInteger(Number(customer.transaction_count))
+        && Number(customer.transaction_count) >= 0)
+      : !summaryLoading && !summaryError && hasSummaryFields(summary)
+  );
+  const visibleCustomers = balanceDataReady
+    ? customers.filter((customer) => {
+      const balance = amountInCents(customer.outstanding_balance);
+      const transactionCount = Number(customer.transaction_count);
+      if (balanceFilter === "outstanding") return balance !== null && balance > 0n;
+      if (balanceFilter === "settled") return transactionCount > 0 && balance === 0n;
+      if (balanceFilter === "no-transactions") return transactionCount === 0;
+      if (balanceFilter === "overpaid") return balance !== null && balance < 0n;
+      return true;
+    })
+    : customers;
+  const noCustomers = !loading && !listError && customers.length === 0 && !search.trim() && balanceFilter === "all";
+  const noMatches = !loading && !listError && customers.length === 0 && Boolean(search.trim());
+  const noBalanceFilterMatches = !loading && !listError && !search.trim() && balanceFilter !== "all" && visibleCustomers.length === 0;
 
   return (
     <div className="flex flex-col gap-5 sm:gap-6">
@@ -172,37 +294,38 @@ export default function CustomersPage({ customerRecords = [] }) {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">Customer Directory</h1>
           <p className="mt-1.5 max-w-2xl text-sm leading-6 text-slate-600">
-            Manage your customer records and outstanding balances.
+            Manage your customer records and contact details.
           </p>
         </div>
-        <Button onClick={openModal} className="w-full shrink-0 sm:w-auto" aria-haspopup="dialog">
+        <Button onClick={() => openModal()} className="w-full shrink-0 sm:w-auto" aria-haspopup="dialog">
           <span aria-hidden="true" className="mr-2">＋</span>Add Customer
         </Button>
       </section>
 
       <Card className="grid grid-cols-1 px-3 py-1 sm:grid-cols-2 lg:grid-cols-4 sm:px-4">
         <div className="flex min-w-0 flex-col gap-1.5 px-2 py-3 sm:px-4 sm:py-2">
-          <span className="text-base font-bold tabular-nums text-ink">{summary.total}</span>
-          <span className="text-xs font-medium text-slate-600">Total customers</span>
+          <span className="text-base font-bold tabular-nums text-ink">{loading || listError ? "\u2014" : customers.length}</span>
+          <span className="text-xs font-medium text-slate-600">Customers shown</span>
         </div>
         <div className="flex min-w-0 flex-col gap-1.5 border-t border-line px-2 py-3 sm:border-l sm:border-t-0 sm:px-4 sm:py-2">
           <span className="flex items-center gap-2 text-base font-bold tabular-nums text-amber-800">
             <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-amber-500" />
-            {summary.outstanding}
+            {summaryLoading || summaryError || summary?.customers_with_outstanding_balances === undefined ? "\u2014" : Number(summary.customers_with_outstanding_balances).toLocaleString("en-IN")}
           </span>
           <span className="text-xs font-medium text-slate-600">With outstanding balance</span>
         </div>
         <div className="flex min-w-0 flex-col gap-1.5 border-t border-line px-2 py-3 sm:px-4 sm:py-2 lg:border-l lg:border-t-0">
           <span className="flex items-center gap-2 text-base font-bold tabular-nums text-primary">
             <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-secondary" />
-            {summary.settled}
+            {summaryLoading || summaryError || summary?.settled_accounts === undefined ? "\u2014" : Number(summary.settled_accounts).toLocaleString("en-IN")}
           </span>
           <span className="text-xs font-medium text-slate-600">Settled accounts</span>
         </div>
         <div className="flex min-w-0 flex-col gap-1.5 border-t border-line px-2 py-3 sm:border-l sm:px-4 sm:py-2 lg:border-t-0">
-          <span className="text-base font-bold tabular-nums text-ink">{formatCurrency(summary.outstandingAmount)}</span>
+          <span className="text-base font-bold tabular-nums text-ink">{summaryLoading || summaryError || summary?.total_outstanding_amount === undefined ? "\u2014" : formatCurrency(summary.total_outstanding_amount)}</span>
           <span className="text-xs font-semibold uppercase tracking-wide text-slate-600">Total outstanding</span>
         </div>
+        {summaryError && <p className="col-span-full px-2 pb-2 text-sm text-red-800" role="alert">{summaryError}<Button variant="ghost" className="ml-2" onClick={() => setRefreshToken((token) => token + 1)}>Retry</Button></p>}
       </Card>
 
       <Card className="p-4 sm:p-5">
@@ -219,26 +342,21 @@ export default function CustomersPage({ customerRecords = [] }) {
               className="min-h-11 w-full rounded-xl border border-line bg-cream py-2.5 pl-10 pr-3.5 text-sm text-ink placeholder:text-slate-500 focus:border-primary focus:bg-white focus:outline-none focus:ring-2 focus:ring-green-200"
             />
           </div>
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Filter customers by balance">
-            {[
-              ["all", "All customers"],
-              ["outstanding", "Outstanding"],
-              ["settled", "Settled"],
-            ].map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={balanceFilter === value}
-                onClick={() => setBalanceFilter(value)}
-                className={`min-h-11 rounded-lg px-3 text-xs font-semibold transition-colors sm:text-sm ${
-                  balanceFilter === value
-                    ? "bg-primary text-white"
-                    : "bg-cream text-slate-700 hover:bg-green-50 hover:text-primary"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
+          <div>
+            <label htmlFor="customer-balance-filter" className="sr-only">Filter by balance</label>
+            <select
+              id="customer-balance-filter"
+              value={balanceFilter}
+              onChange={(event) => setBalanceFilter(event.target.value)}
+              disabled={!balanceDataReady}
+              className="min-h-11 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink focus:border-primary focus:outline-none focus:ring-2 focus:ring-green-200 disabled:cursor-not-allowed disabled:bg-cream disabled:text-slate-500"
+            >
+              <option value="all">All balance statuses</option>
+              <option value="outstanding">Outstanding balance</option>
+              <option value="settled">Settled accounts</option>
+              <option value="no-transactions">No transactions</option>
+              <option value="overpaid">Payments exceed credit</option>
+            </select>
           </div>
           <div className="flex items-center gap-2">
             <label htmlFor="customer-sort" className="shrink-0 text-xs font-semibold text-slate-600">Sort by</label>
@@ -249,11 +367,20 @@ export default function CustomersPage({ customerRecords = [] }) {
               className="min-h-11 min-w-0 flex-1 rounded-lg border border-line bg-white px-3 text-sm text-ink focus:border-primary focus:outline-none focus:ring-2 focus:ring-green-200"
             >
               <option value="name">Name</option>
-              <option value="balance-desc">Highest balance</option>
-              <option value="recent">Most recent transaction</option>
+              <option value="recent">Recently added</option>
             </select>
           </div>
         </div>
+        {!balanceDataReady && (
+          <p className="mt-3 text-xs text-slate-600" role={listError || summaryError ? "alert" : "status"}>
+            {loading || summaryLoading
+              ? "Loading customer balance data..."
+              : listError || summaryError
+                ? "Balance filters are unavailable because balance data could not be loaded."
+                : "Customer balance fields were not included in the response."}
+          </p>
+        )}
+        {transactionsError && <p className="mt-3 text-sm text-amber-900" role="status">Latest transaction dates are unavailable: {transactionsError}</p>}
       </Card>
 
       <Card className="overflow-hidden">
@@ -268,50 +395,64 @@ export default function CustomersPage({ customerRecords = [] }) {
                 <th scope="col" className="px-5 py-4 text-right font-bold">Actions</th>
               </tr>
             </thead>
-            {filteredCustomers.length > 0 && (
+            {visibleCustomers.length > 0 && (
               <tbody className="divide-y divide-line">
-                {filteredCustomers.map((customer) => (
-                  <tr key={customer.id} className="bg-white">
-                    <td className="px-5 py-4 font-semibold text-ink">{customer.name}</td>
-                    <td className="px-5 py-4 text-sm text-slate-700">{customer.phone}</td>
-                    <td className="px-5 py-4">
-                      <Badge tone={Number(customer.outstandingBalance) > 0 ? "credit" : "success"}>
-                        {formatCurrency(Number(customer.outstandingBalance || 0))}
-                      </Badge>
-                    </td>
-                    <td className="px-5 py-4 text-sm text-slate-600">
-                      {customer.lastTransactionAt ? new Date(customer.lastTransactionAt).toLocaleDateString("en-IN") : "No transactions"}
-                    </td>
-                    <td className="px-5 py-4 text-right text-sm text-slate-500">Details unavailable</td>
-                  </tr>
-                ))}
+                {visibleCustomers.map((customer) => {
+                  const transactionCount = Number(customer.transaction_count);
+                  const latestTransaction = latestTransactionByCustomer[String(customer.id)];
+                  return (
+                    <tr key={customer.id} className="bg-white">
+                      <td className="px-5 py-4 font-semibold text-ink">{customer.name}</td>
+                      <td className="px-5 py-4 text-sm text-slate-700">{customer.phone}</td>
+                      <td className="px-5 py-4 text-sm font-semibold text-ink">{balanceDataReady ? formatCurrency(customer.outstanding_balance) : "Unavailable"}</td>
+                      <td className="px-5 py-4 text-sm text-slate-600">
+                        {transactionCount === 0
+                          ? "No transactions"
+                          : latestTransaction
+                            ? formatTransactionDate(latestTransaction)
+                            : transactionsLoading ? "Loading..." : "Unavailable"}
+                      </td>
+                      <td className="px-5 py-4">
+                        <div className="flex justify-end gap-2">
+                          <Link to={`/customers/${customer.id}`} className="inline-flex min-h-10 items-center rounded-lg px-3 text-sm font-semibold text-primary hover:bg-green-50 focus-visible:outline-primary">Details</Link>
+                          <Button variant="ghost" onClick={() => openModal(customer)} className="min-h-10 px-3">Edit</Button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             )}
           </table>
         </div>
 
-        {(noCustomers || noMatches) && (
+        {(loading || listError || noCustomers || noMatches || noBalanceFilterMatches) && (
           <div className="flex flex-col items-center border-t border-line px-5 py-12 text-center sm:py-16">
-            <div aria-hidden="true" className="flex h-14 w-14 items-center justify-center rounded-2xl bg-green-50 text-2xl text-primary">♧</div>
-            <h2 className="mt-4 text-lg font-bold text-ink">
-              {noCustomers ? "No customer records yet" : "No customers match your search"}
-            </h2>
-            <p className="mt-2 max-w-md text-sm leading-6 text-slate-600">
-              {noCustomers
-                ? "Customer records will appear here after customer API integration. You can prepare a customer draft in the meantime."
-                : "Try a different name or phone number, or change the balance filter."}
-            </p>
-            {noCustomers && (
-              <Button onClick={openModal} className="mt-5">Prepare customer draft</Button>
+            {loading ? (
+              <p className="text-sm font-semibold text-slate-600" role="status" aria-live="polite">Loading customer records…</p>
+            ) : listError ? (
+              <>
+                <p className="max-w-lg text-sm leading-6 text-red-800" role="alert">{listError}</p>
+                <Button variant="ghost" className="mt-4" onClick={() => setRefreshToken((token) => token + 1)}>Try again</Button>
+              </>
+            ) : (
+              <>
+                <h2 className="text-lg font-bold text-ink">{noCustomers ? "No customer records yet" : noBalanceFilterMatches ? "No customers match this balance filter" : "No customers match your search"}</h2>
+                <p className="mt-2 max-w-md text-sm leading-6 text-slate-600">
+                  {noCustomers ? "Customer records from your directory will appear here. Add a customer to get started." : noBalanceFilterMatches ? "Choose another balance status to see matching accounts." : "Try a different name or phone number."}
+                </p>
+                {noCustomers && <Button onClick={() => openModal()} className="mt-5">Add customer</Button>}
+              </>
             )}
           </div>
         )}
 
         <div className="flex flex-col gap-2 border-t border-line bg-white px-5 py-3 text-xs text-slate-600 sm:flex-row sm:items-center sm:justify-between">
-          <span>{noCustomers ? "No customer records are stored." : `Showing ${filteredCustomers.length} of ${customers.length} customers`}</span>
-          <span>Customer records are not connected yet</span>
+          <span>{loading ? "Loading customer records..." : listError ? "Customer list unavailable" : "Showing " + visibleCustomers.length + " customer" + (visibleCustomers.length === 1 ? "" : "s")}</span>
+          <span>{balanceDataReady ? (transactionsError ? "Balances loaded; latest transaction dates unavailable" : "Balances and latest transaction dates from your records") : "Balance data unavailable"}</span>
         </div>
       </Card>
+      {statusMessage && <p className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm leading-6 text-green-950" role="status" aria-live="polite">{statusMessage}</p>}
 
       {modalOpen && createPortal(
         <div
@@ -328,18 +469,19 @@ export default function CustomersPage({ customerRecords = [] }) {
           >
             <header className="flex items-start justify-between gap-4 border-b border-line bg-cream/70 px-5 py-5 sm:px-6">
               <div>
-                <Badge tone="success">Draft only</Badge>
+                <Badge tone="success">{formMode === "edit" ? "Edit customer" : "New customer"}</Badge>
                 <h2 id="customer-dialog-title" className="mt-3 text-xl font-bold text-ink">
-                  {draft ? "Review customer draft" : "Add customer"}
+                  {draft ? "Review customer details" : formMode === "edit" ? "Edit customer" : "Add customer"}
                 </h2>
                 <p className="mt-1 text-sm leading-5 text-slate-600">
-                  {draft ? "Check the details before acknowledging this draft." : "Enter the customer's name and mobile number."}
+                  {draft ? "Confirm the details before saving them to your directory." : "Enter the customer's name and mobile number."}
                 </p>
               </div>
               <button
                 type="button"
                 aria-label="Close customer form"
                 onClick={closeModal}
+                disabled={submitting}
                 className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-xl text-slate-600 hover:bg-white focus-visible:outline-primary"
               >
                 ×
@@ -390,12 +532,12 @@ export default function CustomersPage({ customerRecords = [] }) {
                 </div>
 
                 <InfoMessage>
-                  Customer saving is not connected yet. This form will prepare a draft only; no record will be stored.
+                  Review the customer details before saving. Your customer directory will update after the server confirms the change.
                 </InfoMessage>
 
                 <footer className="flex flex-col-reverse gap-3 border-t border-line pt-4 sm:flex-row sm:justify-end">
-                  <Button variant="ghost" onClick={closeModal} className="w-full sm:w-auto">Cancel</Button>
-                  <Button type="submit" className="w-full sm:w-auto">Review draft</Button>
+                  <Button variant="ghost" onClick={closeModal} disabled={submitting} className="w-full sm:w-auto">Cancel</Button>
+                  <Button type="submit" disabled={submitting} className="w-full sm:w-auto">Review details</Button>
                 </footer>
               </form>
             ) : (
@@ -411,28 +553,25 @@ export default function CustomersPage({ customerRecords = [] }) {
                   </div>
                 </dl>
                 <InfoMessage className="mt-4">
-                  This is an editable draft only. Customer APIs are not available yet, so acknowledging it will not save or create a customer record.
+                  Saving sends these details to the customer API. The directory changes only after the server confirms the request.
                 </InfoMessage>
+                {submitError && <p className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-900" role="alert">{submitError}</p>}
                 <div className="mt-5 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
                   <Button
                     variant="ghost"
                     onClick={() => {
                       setDraft(null);
-                      setDraftAcknowledged(false);
+                      setSubmitError("");
                     }}
+                    disabled={submitting}
                     className="w-full sm:w-auto"
                   >
                     Edit details
                   </Button>
-                  <Button onClick={() => setDraftAcknowledged(true)} className="w-full sm:w-auto">
-                    Acknowledge draft
+                  <Button onClick={saveCustomer} disabled={submitting} className="w-full sm:w-auto">
+                    {submitting ? "Saving…" : formMode === "edit" ? "Save changes" : "Save customer"}
                   </Button>
                 </div>
-                {draftAcknowledged && (
-                  <p className="mt-4 rounded-xl border border-green-300 bg-green-50 p-4 text-sm font-semibold leading-6 text-green-950" role="status" aria-live="polite">
-                    Draft acknowledged for this page session only. The customer record was not saved.
-                  </p>
-                )}
               </div>
             )}
           </section>

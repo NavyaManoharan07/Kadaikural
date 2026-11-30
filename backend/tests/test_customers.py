@@ -47,6 +47,23 @@ def test_create_customer_returns_created_record(client):
     assert customer["created_at"] == customer["updated_at"]
 
 
+def test_empty_customer_list_is_a_valid_json_response(client):
+    response = client.get("/api/customers")
+
+    assert response.status_code == 200
+    assert response.is_json
+    assert response.get_json() == {"data": [], "meta": {"count": 0}}
+
+
+def test_unknown_api_route_returns_json_error(client):
+    response = client.get("/api/customer-directory")
+
+    assert response.status_code == 404
+    assert response.get_json() == {
+        "error": {"code": "not_found", "message": "API endpoint not found."}
+    }
+
+
 def test_list_and_search_customers(client):
     make_customer(client)
     make_customer(client, name="Anitha Stores", phone="+91 9123456789")

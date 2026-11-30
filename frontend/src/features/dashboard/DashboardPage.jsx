@@ -1,11 +1,13 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Badge, Card } from "../../components/ui/UI.jsx";
+import { Badge, Button, Card } from "../../components/ui/UI.jsx";
+import { getTransactionSummary, listTransactions } from "../customers/customerApi.js";
 
 const summaryCards = [
-  { label: "Outstanding credit", tamil: "மீதமுள்ள கடன்", value: "—", icon: "₹", tone: "text-amber-900", iconTone: "bg-amber-100" },
-  { label: "Today's collections", tamil: "இன்றைய வரவு", value: "—", icon: "↓", tone: "text-primary", iconTone: "bg-green-100" },
-  { label: "Total customers", tamil: "மொத்த வாடிக்கையாளர்கள்", value: "—", icon: "◎", tone: "text-primary", iconTone: "bg-slate-100" },
-  { label: "Transactions", tamil: "பரிவர்த்தனைகள்", value: "—", icon: "▤", tone: "text-primary", iconTone: "bg-green-100" },
+  { label: "Total outstanding", tamil: "Outstanding across customer accounts", key: "total_outstanding_amount", format: "currency", icon: "\u20b9", tone: "text-amber-900", iconTone: "bg-amber-100" },
+  { label: "Customers with balance", tamil: "Accounts with an outstanding balance", key: "customers_with_outstanding_balances", format: "number", icon: "\u2193", tone: "text-primary", iconTone: "bg-green-100" },
+  { label: "Total customers", tamil: "Customers in your directory", key: "total_customers", format: "number", icon: "\u25c9", tone: "text-primary", iconTone: "bg-slate-100" },
+  { label: "Settled accounts", tamil: "Accounts with no remaining balance", key: "settled_accounts", format: "number", icon: "\u25a4", tone: "text-primary", iconTone: "bg-green-100" },
 ];
 
 const quickLinks = [
@@ -16,6 +18,70 @@ const quickLinks = [
 ];
 
 export default function DashboardPage() {
+  const [summary, setSummary] = useState(null);
+  const [summaryState, setSummaryState] = useState("loading");
+  const [summaryError, setSummaryError] = useState("");
+  const [transactions, setTransactions] = useState([]);
+  const [transactionsState, setTransactionsState] = useState("loading");
+  const [transactionsError, setTransactionsError] = useState("");
+  const [retryToken, setRetryToken] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setSummaryState("loading");
+    setTransactionsState("loading");
+    setSummaryError("");
+    setTransactionsError("");
+    getTransactionSummary({ signal: controller.signal })
+      .then((data) => {
+        setSummary(data);
+        setSummaryState("ready");
+      })
+      .catch((error) => {
+        if (error.name === "AbortError") return;
+        setSummary(null);
+        setSummaryError(error.message || "Dashboard summary could not be loaded.");
+        setSummaryState("error");
+      });
+    listTransactions({ signal: controller.signal })
+      .then((records) => {
+        setTransactions(records.slice(0, 5));
+        setTransactionsState("ready");
+      })
+      .catch((error) => {
+        if (error.name === "AbortError") return;
+        setTransactions([]);
+        setTransactionsError(error.message || "Recent transactions could not be loaded.");
+        setTransactionsState("error");
+      });
+    return () => controller.abort();
+  }, [retryToken]);
+
+  const formatCurrency = (amount) => {
+    const raw = String(amount ?? "").trim();
+    const negative = raw.startsWith("-");
+    const value = negative ? raw.slice(1) : raw;
+    const [whole = "0", fraction = ""] = value.split(".");
+    if (!/^\d+$/.test(whole) || (fraction && !/^\d+$/.test(fraction))) return "Unavailable";
+    const groupedWhole = BigInt(whole || "0").toLocaleString("en-IN");
+    const decimals = fraction.slice(0, 2).replace(/0+$/, "");
+    return (negative ? "\u2212" : "") + "\u20b9" + groupedWhole + (decimals ? "." + decimals.padEnd(2, "0") : "");
+  };
+
+  const formatTransactionDate = (value) => {
+    if (!value) return "Date unavailable";
+    const date = new Date(value);
+    if (!Number.isFinite(date.getTime())) return "Date unavailable";
+    return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(date);
+  };
+
+  const renderSummaryValue = (card) => {
+    if (summaryState !== "ready" || !summary || summary[card.key] === undefined || summary[card.key] === null) return "\u2014";
+    return card.format === "currency"
+      ? formatCurrency(summary[card.key])
+      : Number(summary[card.key]).toLocaleString("en-IN");
+  };
+
   return (
     <div className="flex flex-col gap-6">
       <section className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
@@ -23,7 +89,7 @@ export default function DashboardPage() {
           <p className="text-sm font-semibold text-primary">வணக்கம் • Welcome</p>
           <h1 className="mt-1 text-3xl font-bold tracking-tight text-ink sm:text-4xl">Your shop overview</h1>
         </div>
-        <p className="max-w-md text-sm leading-6 text-muted">A clear view of your shop. Live figures will appear when data is available.</p>
+        <div className="flex flex-wrap items-center gap-2"><Badge>{summaryState === "loading" || transactionsState === "loading" ? "Refreshing dashboard" : summaryState === "error" || transactionsState === "error" ? "Some data unavailable" : "Live data"}</Badge><p className="max-w-md text-sm leading-6 text-muted">A clear view of customer accounts and recorded transactions.</p></div>
       </section>
 
       <section
@@ -55,6 +121,7 @@ export default function DashboardPage() {
       </section>
 
       <section aria-label="Shop summary" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {summaryState === "error" && <p className="col-span-full text-sm text-red-800" role="alert">{summaryError}<Button variant="ghost" className="ml-2" onClick={() => setRetryToken((value) => value + 1)}>Retry</Button></p>}
         {summaryCards.map((item) => (
           <Card key={item.label} className="p-5">
             <div className="flex items-start justify-between gap-3">
@@ -66,10 +133,8 @@ export default function DashboardPage() {
                 {item.icon}
               </span>
             </div>
-            <p className={`mt-5 text-3xl font-bold tabular-nums ${item.tone}`} aria-label={`${item.label}: awaiting live data`}>
-              {item.value}
-            </p>
-            <p className="mt-1 text-xs font-semibold text-muted">Awaiting live data</p>
+            <p className={"mt-5 text-3xl font-bold tabular-nums " + item.tone} aria-label={item.label + ": " + (summaryState === "error" ? "unavailable" : summaryState === "loading" ? "loading" : renderSummaryValue(item))}>{renderSummaryValue(item)}</p>
+            <p className="mt-1 text-xs font-semibold text-muted">{summaryState === "loading" ? "Loading..." : summaryState === "error" ? "Unavailable" : "From recorded account data"}</p>
           </Card>
         ))}
       </section>
@@ -104,27 +169,45 @@ export default function DashboardPage() {
             <h2 id="recent-transactions-heading" className="text-lg font-bold text-ink">Recent transactions</h2>
             <p className="mt-1 text-xs text-muted">சமீபத்திய பரிவர்த்தனைகள் • Latest activity</p>
           </div>
-          <Badge tone="neutral">Awaiting API</Badge>
+          <Badge tone={transactionsState === "error" ? "neutral" : "success"}>{transactionsState === "loading" ? "Loading" : transactionsState === "error" ? "Unavailable" : "Latest activity"}</Badge>
         </div>
-        <div className="overflow-hidden">
-          <table className="w-full table-fixed text-left">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[720px] table-fixed text-left">
             <caption className="sr-only">Recent shop transactions</caption>
             <thead className="bg-cream text-xs font-bold uppercase tracking-[0.08em] text-muted">
               <tr>
                 <th scope="col" className="px-5 py-3">Customer</th>
-                <th scope="col" className="px-5 py-3">Item / detail</th>
+                <th scope="col" className="px-5 py-3">Date</th>
                 <th scope="col" className="px-5 py-3">Type</th>
                 <th scope="col" className="px-5 py-3">Amount</th>
-                <th scope="col" className="px-5 py-3">Status</th>
+                <th scope="col" className="px-5 py-3">Notes</th>
               </tr>
             </thead>
             <tbody>
-              <tr>
-                <td colSpan={5} className="px-5 py-12 text-center">
+              {transactionsState === "loading" ? (
+                <tr><td colSpan={5} className="px-5 py-12 text-center text-sm text-muted" role="status">Loading recent transactions...</td></tr>
+              ) : transactionsState === "error" ? (
+                <tr><td colSpan={5} className="px-5 py-10 text-center">
+                  <p className="text-sm text-red-800" role="alert">{transactionsError}</p>
+                  <Button variant="ghost" className="mt-3" onClick={() => setRetryToken((value) => value + 1)}>Retry</Button>
+                </td></tr>
+              ) : transactions.length === 0 ? (
+                <tr><td colSpan={5} className="px-5 py-12 text-center">
                   <p className="text-sm font-semibold text-ink">No transactions available yet</p>
-                  <p className="mt-2 text-xs leading-5 text-muted">Transaction data will appear here when the dashboard API is connected.</p>
-                </td>
-              </tr>
+                  <p className="mt-2 text-xs leading-5 text-muted">Recent credit and payment activity will appear here when it is recorded.</p>
+                </td></tr>
+              ) : transactions.map((transaction) => {
+                const isPayment = transaction.type === "payment";
+                return (
+                  <tr key={transaction.id} className="border-t border-line">
+                    <td className="max-w-40 break-words px-5 py-4 text-sm font-semibold text-ink">{transaction.customer_name || "Customer unavailable"}</td>
+                    <td className="whitespace-nowrap px-5 py-4 text-sm text-muted">{formatTransactionDate(transaction.created_at)}</td>
+                    <td className="px-5 py-4"><Badge tone={isPayment ? "success" : "credit"}>{isPayment ? "Payment" : "Credit"}</Badge></td>
+                    <td className={"whitespace-nowrap px-5 py-4 text-sm font-bold tabular-nums " + (isPayment ? "text-primary" : "text-amber-900")}>{isPayment ? "\u2212" : "+"}{formatCurrency(transaction.amount)}</td>
+                    <td className="max-w-56 break-words px-5 py-4 text-sm text-muted">{transaction.notes || "\u2014"}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { Badge, Button, Card } from "../../components/ui/UI.jsx";
+import {
+  createCustomerTransaction,
+  getCustomer,
+  listCustomerTransactions,
+} from "./customerApi.js";
 
 const previewCustomer = {
   name: "Ravi Kumar",
@@ -18,18 +23,44 @@ const previewCustomer = {
 };
 
 function formatCurrency(amount) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 2,
-  }).format(amount);
+  const raw = String(amount ?? "0").trim();
+  const negative = raw.startsWith("-");
+  const value = negative ? raw.slice(1) : raw;
+  const [whole = "0", fraction = ""] = value.split(".");
+  if (!/^\d+$/.test(whole) || (fraction && !/^\d+$/.test(fraction))) {
+    return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(Number(amount) || 0);
+  }
+  const groupedWhole = BigInt(whole || "0").toLocaleString("en-IN");
+  const trimmedFraction = fraction.slice(0, 2).replace(/0+$/, "");
+  return `${negative ? "−" : ""}₹${groupedWhole}${trimmedFraction ? `.${trimmedFraction.padEnd(2, "0")}` : ""}`;
+}
+
+function formatDate(dateValue) {
+  if (!dateValue) return "Not provided";
+  const date = new Date(dateValue);
+  if (!Number.isFinite(date.getTime())) return String(dateValue);
+  return new Intl.DateTimeFormat("en-IN", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(date);
 }
 
 export default function CustomerDetailPage() {
   const { customerId = "" } = useParams();
   const [searchParams] = useSearchParams();
   const previewMode = customerId === "preview" && searchParams.get("preview") === "1";
-  const customer = previewMode ? previewCustomer : null;
+  const [realCustomer, setRealCustomer] = useState(null);
+  const [detailState, setDetailState] = useState(previewMode ? "ready" : "loading");
+  const [loadError, setLoadError] = useState("");
+  const [retryToken, setRetryToken] = useState(0);
+  const [dataRefreshToken, setDataRefreshToken] = useState(0);
+  const [realTransactions, setRealTransactions] = useState([]);
+  const [historyState, setHistoryState] = useState(previewMode ? "ready" : "loading");
+  const [historyError, setHistoryError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [submissionError, setSubmissionError] = useState("");
+  const [submissionMessage, setSubmissionMessage] = useState("");
+  const customer = previewMode ? previewCustomer : realCustomer;
   const [draftType, setDraftType] = useState("");
   const [amount, setAmount] = useState("");
   const [notes, setNotes] = useState("");
@@ -37,12 +68,64 @@ export default function CustomerDetailPage() {
   const [amountError, setAmountError] = useState("");
   const [acknowledged, setAcknowledged] = useState(false);
   const amountRef = useRef(null);
+  const submittingRef = useRef(false);
+  const idempotencyKeyRef = useRef(null);
+  const transactions = previewMode ? previewCustomer.transactions : realTransactions;
+
+  useEffect(() => {
+    if (previewMode) {
+      setRealCustomer(null);
+      setRealTransactions([]);
+      setDetailState("ready");
+      setHistoryState("ready");
+      setLoadError("");
+      setHistoryError("");
+      return undefined;
+    }
+    const controller = new AbortController();
+    setDetailState("loading");
+    setHistoryState("loading");
+    setLoadError("");
+    setHistoryError("");
+    setRealCustomer(null);
+    getCustomer(customerId, { signal: controller.signal })
+      .then((record) => {
+        setRealCustomer(record);
+        setDetailState("ready");
+      })
+      .catch((error) => {
+        if (error.name === "AbortError") return;
+        if (error.status === 404 || error.code === "not_found") {
+          setDetailState("not-found");
+        } else if (error.code === "invalid_id") {
+          setDetailState("invalid-id");
+        } else {
+          setDetailState("error");
+          setLoadError(error.message || "Customer details could not be loaded.");
+        }
+      });
+    listCustomerTransactions(customerId, { signal: controller.signal })
+      .then((records) => {
+        setRealTransactions(records);
+        setHistoryState("ready");
+      })
+      .catch((error) => {
+        if (error.name === "AbortError") return;
+        setHistoryState("error");
+        setHistoryError(error.message || "Transaction history could not be loaded.");
+      });
+    return () => controller.abort();
+  }, [customerId, previewMode, retryToken, dataRefreshToken]);
 
   const closeDraft = () => {
+    if (submittingRef.current) return;
     setDraftType("");
     setDraft(null);
     setAcknowledged(false);
     setAmountError("");
+    setSubmissionError("");
+    idempotencyKeyRef.current = null;
+    setSubmissionMessage("");
   };
 
   useEffect(() => {
@@ -61,25 +144,70 @@ export default function CustomerDetailPage() {
   }, [draftType, draft]);
 
   const openDraft = (type) => {
+    if (!previewMode && (!customer || detailState !== "ready")) return;
     setDraftType(type);
     setAmount("");
     setNotes("");
     setDraft(null);
     setAmountError("");
     setAcknowledged(false);
+    setSubmissionError("");
+    setSubmissionMessage("");
+    idempotencyKeyRef.current = null;
   };
 
   const reviewDraft = (event) => {
     event.preventDefault();
-    const parsedAmount = Number(amount);
-    if (!amount.trim() || !Number.isFinite(parsedAmount) || parsedAmount <= 0) {
-      setAmountError("Enter an amount greater than zero.");
+    const trimmedAmount = amount.trim();
+    const parsedAmount = Number(trimmedAmount);
+    if (!/^\d+(?:\.\d{1,2})?$/.test(trimmedAmount) || !Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      setAmountError("Enter an amount greater than zero with no more than two decimal places.");
       amountRef.current?.focus();
       return;
     }
     setAmountError("");
-    setDraft({ amount: parsedAmount, notes: notes.trim() });
+    setSubmissionError("");
+    setDraft({ amount: trimmedAmount, notes: notes.trim() });
     setAcknowledged(false);
+  };
+
+  const saveTransaction = async () => {
+    if (previewMode) {
+      setAcknowledged(true);
+      return;
+    }
+    if (submittingRef.current || !draft || detailState !== "ready") return;
+
+    submittingRef.current = true;
+    setSubmitting(true);
+    setSubmissionError("");
+    if (!idempotencyKeyRef.current) {
+      idempotencyKeyRef.current = globalThis.crypto?.randomUUID?.()
+        || `transaction-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    }
+
+    try {
+      await createCustomerTransaction(
+        customerId,
+        { type: draftType, amount: draft.amount, notes: draft.notes },
+        { idempotencyKey: idempotencyKeyRef.current },
+      );
+      setSubmissionMessage(`${displayType} recorded successfully.`);
+      setDraftType("");
+      setDraft(null);
+      setAcknowledged(false);
+      setDataRefreshToken((token) => token + 1);
+      idempotencyKeyRef.current = null;
+    } catch (error) {
+      const fieldMessage = error.fields?.amount || Object.values(error.fields || {}).filter(Boolean).join(" ");
+      setSubmissionError(fieldMessage
+        ? `Please correct the transaction details. ${fieldMessage}`
+        : error.message || `The ${displayType.toLowerCase()} could not be recorded.`);
+      if (error.fields?.amount) setAmountError(error.fields.amount);
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
   };
 
   const displayType = draftType === "credit" ? "Credit" : "Payment";
@@ -111,7 +239,7 @@ export default function CustomerDetailPage() {
               </svg>
             </div>
             <div className="min-w-0 flex-1">
-              <h1 className="text-xl font-bold tracking-tight text-ink sm:text-2xl">{customer?.name || "Customer details"}</h1>
+              <h1 className="break-words text-xl font-bold tracking-tight text-ink sm:text-2xl">{customer?.name || (detailState === "loading" ? "Loading customer…" : "Customer details")}</h1>
               <dl className="mt-3 grid w-full grid-cols-1 gap-x-12 gap-y-3 text-sm sm:grid-cols-2">
                 <div className="min-w-0">
                   <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Customer name</dt>
@@ -120,6 +248,10 @@ export default function CustomerDetailPage() {
                 <div className="min-w-0">
                   <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Phone number</dt>
                   <dd className="mt-0.5 font-medium text-slate-700">{customer?.phone || "Not available"}</dd>
+                </div>
+                <div className="min-w-0 sm:col-span-2">
+                  <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Address</dt>
+                  <dd className="mt-0.5 break-words font-medium text-slate-700">{customer?.address || (customer ? "Not provided" : "Not available")}</dd>
                 </div>
               </dl>
             </div>
@@ -130,9 +262,26 @@ export default function CustomerDetailPage() {
           <p className="mt-5 rounded-xl border border-green-200 bg-cream p-3 text-sm leading-6 text-slate-700">
             All customer details and transactions on this screen are illustrative preview content.
           </p>
+        ) : detailState === "loading" ? (
+          <p className="mt-5 rounded-xl border border-line bg-cream p-3 text-sm leading-6 text-slate-700" role="status" aria-live="polite">
+            Loading customer details…
+          </p>
+        ) : detailState === "not-found" ? (
+          <p className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-950" role="status">
+            No customer was found with this ID.
+          </p>
+        ) : detailState === "invalid-id" ? (
+          <p className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-950" role="alert">
+            This customer ID is invalid. Open a customer from the directory and try again.
+          </p>
+        ) : detailState === "error" ? (
+          <div className="mt-5 rounded-xl border border-red-200 bg-red-50 p-3 text-sm leading-6 text-red-900" role="alert">
+            <p>{loadError}</p>
+            <Button variant="ghost" className="mt-2" onClick={() => setRetryToken((token) => token + 1)}>Try again</Button>
+          </div>
         ) : (
           <p className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-950" role="status">
-            Customer data is not connected yet. This page cannot confirm whether this customer ID exists, so no customer details are shown.
+            Customer information and transaction totals are loaded from the backend.
           </p>
         )}
       </Card>
@@ -140,34 +289,37 @@ export default function CustomerDetailPage() {
       <section aria-label="Customer account summary" className="grid gap-4 sm:grid-cols-3">
         <Card className="flex min-w-0 flex-col gap-2 border-amber-200 bg-amber-50/60 p-5">
           <h2 className="text-xs font-semibold uppercase tracking-wide text-amber-900">Outstanding balance</h2>
-          <p className="text-2xl font-bold text-amber-900">{customer ? formatCurrency(customer.outstandingBalance) : "—"}</p>
-          {!previewMode && <p className="text-xs text-amber-900/80">Unavailable until customer data is connected</p>}
+          <p className="text-2xl font-bold text-amber-900">{customer && detailState === "ready" ? formatCurrency(previewMode ? previewCustomer.outstandingBalance : customer.outstanding_balance) : "—"}</p>
+          {!previewMode && <p className="text-xs text-amber-900/80">Calculated from recorded credits and payments</p>}
         </Card>
         <Card className="flex min-w-0 flex-col gap-2 p-5">
           <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-600">Total credit</h2>
-          <p className="text-2xl font-bold text-ink">{customer ? formatCurrency(customer.totalCredit) : "—"}</p>
-          {!previewMode && <p className="text-xs text-slate-600">Unavailable until transaction data is connected</p>}
+          <p className="text-2xl font-bold text-ink">{customer && detailState === "ready" ? formatCurrency(previewMode ? previewCustomer.totalCredit : customer.total_credit) : "—"}</p>
+          {!previewMode && <p className="text-xs text-slate-600">Recorded credit transactions</p>}
         </Card>
         <Card className="flex min-w-0 flex-col gap-2 border-green-200 bg-green-50/60 p-5">
           <h2 className="text-xs font-semibold uppercase tracking-wide text-primary">Total payments</h2>
-          <p className="text-2xl font-bold text-primary">{customer ? formatCurrency(customer.totalPayments) : "—"}</p>
-          {!previewMode && <p className="text-xs text-slate-600">Unavailable until transaction data is connected</p>}
+          <p className="text-2xl font-bold text-primary">{customer && detailState === "ready" ? formatCurrency(previewMode ? previewCustomer.totalPayments : customer.total_payments) : "—"}</p>
+          {!previewMode && <p className="text-xs text-slate-600">Recorded payment transactions</p>}
         </Card>
       </section>
+
+      {submissionMessage && <p className="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-semibold leading-6 text-green-950" role="status" aria-live="polite">{submissionMessage}</p>}
 
       <section aria-labelledby="customer-actions-title" className="flex flex-col gap-3">
         <div>
           <h2 id="customer-actions-title" className="text-base font-bold text-ink">Quick actions</h2>
-          <p className="mt-1 text-sm leading-5 text-slate-600">Create an editable draft. Nothing will be saved.</p>
+          <p className="mt-1 text-sm leading-5 text-slate-600">{previewMode ? "Create an editable sample draft. Nothing will be saved." : "Review a credit or payment before recording it for this customer."}</p>
         </div>
         <div className="flex flex-col gap-3 sm:flex-row">
           <Button
             onClick={() => openDraft("credit")}
+            disabled={!previewMode && (!customer || detailState !== "ready")}
             className="w-full border border-amber-200 bg-amber-50 text-amber-950 hover:bg-amber-100 sm:w-auto"
           >
             <span aria-hidden="true" className="mr-2">＋</span>Record Credit
           </Button>
-          <Button onClick={() => openDraft("payment")} className="w-full sm:w-auto">
+          <Button onClick={() => openDraft("payment")} disabled={!previewMode && (!customer || detailState !== "ready")} className="w-full sm:w-auto">
             <span aria-hidden="true" className="mr-2">＋</span>Record Payment
           </Button>
         </div>
@@ -188,23 +340,30 @@ export default function CustomerDetailPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-line text-sm">
-              {previewMode ? previewCustomer.transactions.map((transaction) => (
-                <tr key={transaction.id}>
-                  <td className="whitespace-nowrap px-5 py-4 text-slate-700">{transaction.date}</td>
-                  <td className="px-5 py-4">
-                    <Badge tone={transaction.type === "Credit" ? "credit" : "success"}>{transaction.type}</Badge>
-                  </td>
-                  <td className={`whitespace-nowrap px-5 py-4 text-right font-semibold tabular-nums ${transaction.type === "Credit" ? "text-amber-900" : "text-primary"}`}>
-                    {transaction.type === "Credit" ? "+" : "−"}{formatCurrency(transaction.amount)}
-                  </td>
-                  <td className="px-5 py-4 text-slate-600">{transaction.notes}</td>
-                </tr>
-              )) : (
+              {historyState === "loading" && !previewMode ? (
+                <tr><td colSpan="4" className="px-5 py-10 text-center text-sm leading-6 text-slate-600">Loading transaction history…</td></tr>
+              ) : historyState === "error" && !previewMode ? (
                 <tr>
-                  <td colSpan="4" className="px-5 py-10 text-center text-sm leading-6 text-slate-600">
-                    Transaction history is unavailable until transaction data is connected.
+                  <td colSpan="4" className="px-5 py-8 text-center text-sm leading-6 text-red-800">
+                    <p role="alert">{historyError}</p>
+                    <Button variant="ghost" className="mt-3" onClick={() => setRetryToken((token) => token + 1)}>Retry loading history</Button>
                   </td>
                 </tr>
+              ) : transactions.length > 0 ? transactions.map((transaction) => {
+                const isCredit = String(transaction.type).toLowerCase() === "credit";
+                const createdAt = transaction.created_at || transaction.date;
+                return (
+                  <tr key={transaction.id}>
+                    <td className="whitespace-nowrap px-5 py-4 text-slate-700">{formatDate(createdAt)}</td>
+                    <td className="px-5 py-4"><Badge tone={isCredit ? "credit" : "success"}>{isCredit ? "Credit" : "Payment"}</Badge></td>
+                    <td className={`whitespace-nowrap px-5 py-4 text-right font-semibold tabular-nums ${isCredit ? "text-amber-900" : "text-primary"}`}>
+                      {isCredit ? "+" : "−"}{formatCurrency(transaction.amount)}
+                    </td>
+                    <td className="px-5 py-4 text-slate-600">{transaction.notes || "—"}</td>
+                  </tr>
+                );
+              }) : (
+                <tr><td colSpan="4" className="px-5 py-10 text-center text-sm leading-6 text-slate-600">No transactions recorded for this customer yet.</td></tr>
               )}
             </tbody>
           </table>
@@ -214,7 +373,7 @@ export default function CustomerDetailPage() {
       <Card className="p-5 sm:p-6">
         <h2 className="text-base font-bold text-ink">Customer notes</h2>
         <p className="mt-2 text-sm leading-6 text-slate-600">
-          {customer?.notes || "Customer notes are unavailable until customer data is connected."}
+          {customer?.notes || (customer && !previewMode ? "Notes are not included in the customer API yet." : "Customer notes are unavailable until customer data is connected.")}
         </p>
       </Card>
 
@@ -233,7 +392,7 @@ export default function CustomerDetailPage() {
           >
             <header className="flex items-start justify-between gap-4 border-b border-line bg-cream px-5 py-5 sm:px-6">
               <div>
-                <Badge tone={draftType === "credit" ? "credit" : "success"}>Editable draft</Badge>
+                <Badge tone={draftType === "credit" ? "credit" : "success"}>{previewMode ? "Editable sample draft" : "Review before saving"}</Badge>
                 <h2 id="transaction-draft-title" className="mt-3 text-xl font-bold text-ink">
                   {draft ? `Review ${displayType.toLowerCase()} draft` : `Record ${displayType.toLowerCase()}`}
                 </h2>
@@ -243,6 +402,7 @@ export default function CustomerDetailPage() {
                 type="button"
                 aria-label="Close transaction draft"
                 onClick={closeDraft}
+                disabled={submitting}
                 className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-xl text-slate-600 hover:bg-white focus-visible:outline-primary"
               >
                 ×
@@ -259,11 +419,13 @@ export default function CustomerDetailPage() {
                     type="number"
                     inputMode="decimal"
                     min="0.01"
-                    step="any"
+                    step="0.01"
                     value={amount}
                     onChange={(event) => {
                       setAmount(event.target.value);
                       setAmountError("");
+                      setSubmissionError("");
+                      idempotencyKeyRef.current = null;
                     }}
                     aria-invalid={Boolean(amountError)}
                     aria-describedby={amountError ? "transaction-draft-amount-error" : undefined}
@@ -277,18 +439,24 @@ export default function CustomerDetailPage() {
                   <textarea
                     id="transaction-draft-notes"
                     value={notes}
-                    onChange={(event) => setNotes(event.target.value)}
+                    onChange={(event) => {
+                      setNotes(event.target.value);
+                      setSubmissionError("");
+                      idempotencyKeyRef.current = null;
+                    }}
                     rows={3}
                     placeholder="Add a note for this draft"
                     className="w-full resize-y rounded-xl border border-line px-3.5 py-3 text-sm leading-6 text-ink placeholder:text-slate-500 focus:border-primary focus:outline-none focus:ring-2 focus:ring-green-200"
                   />
                 </div>
                 <div className="rounded-xl border border-green-200 bg-cream p-3 text-sm leading-6 text-slate-700">
-                  Saving is not available until backend integration. Reviewing this draft will not create or save a transaction.
+                  {previewMode
+                    ? "This preview creates an editable sample draft only. Nothing will be sent or saved."
+                    : "Review the details before submitting. The transaction will appear after the server confirms it."}
                 </div>
                 <footer className="flex flex-col-reverse gap-3 border-t border-line pt-4 sm:flex-row sm:justify-end">
-                  <Button variant="ghost" onClick={closeDraft} className="w-full sm:w-auto">Cancel</Button>
-                  <Button type="submit" className="w-full sm:w-auto">Review draft</Button>
+                  <Button variant="ghost" onClick={closeDraft} disabled={submitting} className="w-full sm:w-auto">Cancel</Button>
+                  <Button type="submit" disabled={submitting} className="w-full sm:w-auto">Review details</Button>
                 </footer>
               </form>
             ) : (
@@ -310,20 +478,27 @@ export default function CustomerDetailPage() {
                   )}
                 </dl>
                 <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-950">
-                  This is an editable draft only. Backend saving is not connected, so no transaction will be saved.
+                  {previewMode
+                    ? "This is sample preview content. Acknowledging it will not save a transaction."
+                    : "Saving records this transaction for the customer. You will see confirmation only after the server responds."}
                 </p>
+                {submissionError && <p className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm leading-6 text-red-900" role="alert">{submissionError}</p>}
                 <div className="mt-5 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
                   <Button
                     variant="ghost"
                     onClick={() => {
                       setDraft(null);
                       setAcknowledged(false);
+                      setSubmissionError("");
                     }}
+                    disabled={submitting}
                     className="w-full sm:w-auto"
                   >
                     Edit draft
                   </Button>
-                  <Button onClick={() => setAcknowledged(true)} className="w-full sm:w-auto">Acknowledge draft</Button>
+                  <Button onClick={saveTransaction} disabled={submitting} className="w-full sm:w-auto">
+                    {submitting ? "Saving…" : previewMode ? "Acknowledge draft" : `Save ${displayType.toLowerCase()}`}
+                  </Button>
                 </div>
                 {acknowledged && (
                   <p className="mt-4 rounded-xl border border-green-300 bg-green-50 p-4 text-sm font-semibold leading-6 text-green-950" role="status" aria-live="polite">
